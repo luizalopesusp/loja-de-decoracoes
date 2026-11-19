@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestão Comercial</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<!--
+  Apenas a marcação das telas. A lógica está em js/ (ponto de entrada: js/main.js)
+  e o contrato da API está documentado em js/api.js e no README.md.
+  Abra pelo servidor (python backend/app.py → http://localhost:8000):
+  módulos ES não funcionam abrindo o arquivo direto (file://).
+-->
+</head>
+<body>
+
+<!-- ═════════════ SIDEBAR ═════════════ -->
+<nav>
+  <div class="nav-logo">
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+      <path d="M7 15 L17 5 L27 15 V29 H7 Z" fill="#E0623F"/>
+      <rect x="14" y="20" width="6" height="9" rx="3" fill="#F6EBDD"/>
+      <circle cx="26" cy="9" r="4" fill="#F2B640"/>
+    </svg>
+    <div><b>Ateliê da Casa</b><small>gestão da loja</small></div>
+  </div>
+  <div class="nav-dots"><i style="background:var(--c1)"></i><i style="background:var(--c2)"></i><i style="background:var(--c3)"></i><i style="background:var(--c4)"></i><i style="background:var(--c5)"></i></div>
+
+  <div class="nav-group">Dados financeiros</div>
+  <a href="#vendas" data-section="vendas">
+    <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+    Volume de Vendas
+  </a>
+  <a href="#mais-vendidos" data-section="mais-vendidos">
+    <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><polyline points="18 20 18 10"/><polyline points="12 20 12 4"/><polyline points="6 20 6 14"/></svg>
+    Mais Vendidos
+  </a>
+  <a href="#lucro" data-section="lucro">
+    <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+    Lucro Percentual
+  </a>
+  <a href="#vendedores" data-section="vendedores">
+    <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+    Vendedores
+  </a>
+
+  <div class="nav-group">Controle de estoque</div>
+  <a href="#estoque" data-section="estoque">
+    <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+    Estoque
+  </a>
+
+  <div class="nav-group">Funcionários e veículos</div>
+  <a href="#agenda" data-section="agenda">
+    <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+    Visitas e Entregas
+  </a>
+
+  <div class="nav-footer"><span class="dot" id="conn-dot"></span><span id="conn-label">Dados simulados</span></div>
+</nav>
+
+<main>
+
+  <!-- ═════════════ DADOS FINANCEIROS · VOLUME DE VENDAS ═════════════ -->
+  <section id="vendas">
+    <div class="section-header">
+      <div class="section-eyebrow">Dados financeiros</div>
+      <h1>Volume de Vendas</h1>
+      <p>Quantidade e valor vendidos no período, separando produtos de estoque e sob medida</p>
+    </div>
+
+    <form class="filters" data-load="vendas">
+      <span class="filter-label">Período</span>
+      <input type="date" name="de" class="f-de" required>
+      <span class="filter-label">até</span>
+      <input type="date" name="ate" class="f-ate" required>
+      <select name="tipo">
+        <option value="">Estoque e sob medida</option>
+        <option value="estoque">Somente estoque</option>
+        <option value="medida">Somente sob medida</option>
+      </select>
+      <select name="categoria" class="sel-categoria"><option value="">Todas as categorias</option></select>
+      <button class="btn btn-primary">Consultar</button>
+    </form>
+
+    <div class="stats-row" id="v-stats"></div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Produto</th><th>Tipo</th><th>Categoria</th>
+            <th class="right">Qtd. vendida</th><th class="right">Valor total</th><th class="right">Preço médio</th>
+          </tr>
+        </thead>
+        <tbody id="v-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ═════════════ DADOS FINANCEIROS · MAIS VENDIDOS ═════════════ -->
+  <section id="mais-vendidos">
+    <div class="section-header">
+      <div class="section-eyebrow">Dados financeiros</div>
+      <h1>Mais Vendidos por Categoria</h1>
+      <p>Os X itens com maior quantidade vendida dentro de cada categoria de produto</p>
+    </div>
+
+    <form class="filters" data-load="mais-vendidos">
+      <span class="filter-label">Top</span>
+      <input type="number" name="top" value="5" min="1" max="50" required>
+      <span class="filter-label">por categoria</span>
+      <select name="categoria" class="sel-categoria"><option value="">Todas as categorias</option></select>
+      <span class="filter-label">Período</span>
+      <input type="date" name="de" class="f-de" required>
+      <span class="filter-label">até</span>
+      <input type="date" name="ate" class="f-ate" required>
+      <button class="btn btn-primary">Consultar</button>
+    </form>
+
+    <div class="two-col" id="mv-grid"></div>
+  </section>
+
+  <!-- ═════════════ DADOS FINANCEIROS · LUCRO ═════════════ -->
+  <section id="lucro">
+    <div class="section-header">
+      <div class="section-eyebrow">Dados financeiros</div>
+      <h1>Lucro Percentual</h1>
+      <p>Margem sobre a venda, considerando o custo de compra dos fornecedores e o preço de venda</p>
+    </div>
+
+    <form class="filters" data-load="lucro">
+      <span class="filter-label">Período</span>
+      <input type="date" name="de" class="f-de" required>
+      <span class="filter-label">até</span>
+      <input type="date" name="ate" class="f-ate" required>
+      <select name="tipo">
+        <option value="">Estoque e sob medida</option>
+        <option value="estoque">Somente estoque</option>
+        <option value="medida">Somente sob medida</option>
+      </select>
+      <select name="categoria" class="sel-categoria"><option value="">Todas as categorias</option></select>
+      <button class="btn btn-primary">Consultar</button>
+    </form>
+
+    <div class="lucro-grid" id="l-cards"></div>
+
+    <div class="subsection-title">Margem por categoria</div>
+    <div class="table-wrap"><div class="bar-chart" id="l-cats"></div></div>
+
+    <div class="subsection-title">Por produto <span class="note">margem = (receita − custo) ÷ receita · markup = (receita − custo) ÷ custo</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Produto</th><th>Fornecedor</th>
+            <th class="right">Custo unit.</th><th class="right">Preço venda</th><th class="right">Qtd.</th>
+            <th class="right">Custo total</th><th class="right">Receita</th><th class="right">Lucro</th>
+            <th class="right">Margem</th><th class="right">Markup</th>
+          </tr>
+        </thead>
+        <tbody id="l-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ═════════════ DADOS FINANCEIROS · VENDEDORES ═════════════ -->
+  <section id="vendedores">
+    <div class="section-header">
+      <div class="section-eyebrow">Dados financeiros</div>
+      <h1>Desempenho dos Vendedores</h1>
+      <p>Total em vendas por vendedor no período</p>
+    </div>
+
+    <form class="filters" data-load="vendedores">
+      <span class="filter-label">Período</span>
+      <input type="date" name="de" class="f-de" required>
+      <span class="filter-label">até</span>
+      <input type="date" name="ate" class="f-ate" required>
+      <select name="equipe">
+        <option value="">Todas as equipes</option>
+        <option>Loja</option>
+        <option>Campo</option>
+        <option>Online</option>
+      </select>
+      <button class="btn btn-primary">Consultar</button>
+    </form>
+
+    <div class="stats-row" id="s-stats"></div>
+    <div class="table-wrap" id="s-list"></div>
+  </section>
+
+  <!-- ═════════════ CONTROLE DE ESTOQUE ═════════════ -->
+  <section id="estoque">
+    <div class="section-header">
+      <div class="section-eyebrow">Controle de estoque</div>
+      <h1>Estoque</h1>
+      <p>Quantidade disponível de cada produto, incluindo peças sob medida prontas e em produção</p>
+    </div>
+
+    <form class="filters" data-load="estoque" data-auto>
+      <input type="text" name="busca" placeholder="Buscar produto…">
+      <select name="tipo">
+        <option value="">Estoque e sob medida</option>
+        <option value="estoque">Somente estoque</option>
+        <option value="medida">Somente sob medida</option>
+      </select>
+      <select name="categoria" class="sel-categoria"><option value="">Todas as categorias</option></select>
+      <select name="nivel">
+        <option value="">Todos os níveis</option>
+        <option value="normal">Normal</option>
+        <option value="baixo">Baixo</option>
+        <option value="critico">Crítico</option>
+      </select>
+    </form>
+
+    <div class="stats-row" id="e-stats"></div>
+    <div class="stock-grid" id="e-grid"></div>
+
+    <div class="subsection-title">Últimas movimentações</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Data</th><th>Produto</th><th>Movimento</th><th class="right">Qtd.</th><th class="right">Saldo</th><th>Motivo</th></tr>
+        </thead>
+        <tbody id="e-mov"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ═════════════ FUNCIONÁRIOS E VEÍCULOS · AGENDA ═════════════ -->
+  <section id="agenda">
+    <div class="section-header">
+      <div class="section-eyebrow">Gestão de funcionários e veículos</div>
+      <h1>Visitas e Entregas</h1>
+      <p>Agende atribuindo funcionários e veículos conforme a disponibilidade no horário escolhido</p>
+    </div>
+
+    <div class="agenda-layout">
+      <div>
+        <div class="calendar-grid">
+          <div class="calendar-header">
+            <button class="cal-nav" type="button" data-cal="-1" aria-label="Mês anterior">‹</button>
+            <div style="text-align:center">
+              <div class="calendar-month" id="cal-month-label"></div>
+              <div class="cal-legend">
+                <span><i style="background:var(--c4)"></i>Visita</span>
+                <span><i style="background:var(--c1)"></i>Entrega</span>
+              </div>
+            </div>
+            <button class="cal-nav" type="button" data-cal="1" aria-label="Próximo mês">›</button>
+          </div>
+          <div class="calendar-days-header">
+            <div class="cal-day-name">Dom</div><div class="cal-day-name">Seg</div><div class="cal-day-name">Ter</div>
+            <div class="cal-day-name">Qua</div><div class="cal-day-name">Qui</div><div class="cal-day-name">Sex</div>
+            <div class="cal-day-name">Sáb</div>
+          </div>
+          <div class="calendar-cells" id="calendar-cells"></div>
+        </div>
+
+        <div class="subsection-title">
+          <span id="ag-list-title">Agendamentos do mês</span>
+          <button class="btn btn-ghost btn-sm" type="button" id="ag-show-month" hidden>Ver mês inteiro</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Data</th><th>Horário</th><th>Tipo</th><th>Cliente / Endereço</th><th>Funcionário</th><th>Veículo</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody id="ag-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div>
+        <form class="panel" id="ag-form" autocomplete="off">
+          <div class="panel-header">Novo agendamento</div>
+          <div class="panel-form">
+            <div class="seg">
+              <label><input type="radio" name="tipo" value="visita" checked><span>Visita</span></label>
+              <label><input type="radio" name="tipo" value="entrega"><span>Entrega</span></label>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="ag-data">Data</label>
+              <input type="date" id="ag-data" name="data" required>
+            </div>
+            <div class="form-row-2">
+              <div class="form-row">
+                <label class="form-label" for="ag-inicio">Início</label>
+                <input type="time" id="ag-inicio" name="inicio" value="08:00" step="900" required>
+              </div>
+              <div class="form-row">
+                <label class="form-label" for="ag-fim">Fim</label>
+                <input type="time" id="ag-fim" name="fim" value="10:00" step="900" required>
+              </div>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="ag-cliente">Cliente</label>
+              <input type="text" id="ag-cliente" name="cliente" placeholder="Nome do cliente" required>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="ag-endereco">Endereço</label>
+              <input type="text" id="ag-endereco" name="endereco" placeholder="Rua, número — cidade" required>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="ag-func">Funcionário</label>
+              <select id="ag-func" name="funcionario_id" required></select>
+            </div>
+            <div class="form-row" id="ag-veic-row">
+              <label class="form-label" for="ag-veic">Veículo</label>
+              <select id="ag-veic" name="veiculo_id"></select>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="ag-obs">Observação</label>
+              <input type="text" id="ag-obs" name="obs" placeholder="Opcional">
+            </div>
+            <div class="form-hint" id="ag-hint"></div>
+            <button class="btn btn-primary" style="width:100%">Agendar</button>
+          </div>
+        </form>
+
+        <div class="subsection-title" id="av-title">Disponibilidade</div>
+        <div class="panel">
+          <div class="panel-header">Funcionários</div>
+          <div class="avail-list" id="av-func"></div>
+        </div>
+        <div class="panel" style="margin-top:12px">
+          <div class="panel-header">Veículos</div>
+          <div class="avail-list" id="av-veic"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- MODAL: movimentação de estoque -->
+<dialog id="mov-dialog">
+  <form method="dialog" id="mov-form">
+    <div class="panel-header" id="mov-title">Movimentar estoque</div>
+    <div class="dialog-body">
+      <input type="hidden" name="produto_id">
+      <div class="form-row">
+        <label class="form-label" for="mov-tipo">Movimento</label>
+        <select id="mov-tipo" name="tipo"></select>
+      </div>
+      <div class="form-row">
+        <label class="form-label" for="mov-qtd" id="mov-qtd-label">Quantidade</label>
+        <input type="number" id="mov-qtd" name="qtd" min="0" step="1" value="1" required>
+      </div>
+      <div class="form-row">
+        <label class="form-label" for="mov-motivo">Motivo</label>
+        <input type="text" id="mov-motivo" name="motivo" placeholder="Ex.: NF 1234, inventário, avaria…">
+      </div>
+      <div class="form-hint" id="mov-hint"></div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-ghost" value="cancel" formnovalidate>Cancelar</button>
+      <button class="btn btn-primary" value="ok">Confirmar</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" role="status"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   UTILITÁRIOS compartilhados pelas telas: DOM, formatação, datas, componentes
+   HTML pequenos e avisos (toast). Nenhuma função aqui conversa com a API.
+   ═══════════════════════════════════════════════════════════════════════════ */
+export const $  = (s, el = document) => el.querySelector(s);
+export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+export const fmtBRL = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+export const fmtInt = v => v.toLocaleString('pt-BR');
+export const fmtPct = v => isFinite(v) ? (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%' : '—';
+
+export const pad = n => String(n).padStart(2, '0');
+export const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const parseISO = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+export const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate() + n); return iso(d); };
+export const diffDays = (a, b) => Math.round((parseISO(b) - parseISO(a)) / 86400000);
+export const fmtDia = s => { const [y, m, d] = s.split('-'); return `${d}/${m}`; };
+export const fmtDataLonga = s => parseISO(s).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' });
+export const HOJE = iso(new Date());
+
+export const formData = form => Object.fromEntries(new FormData(form).entries());
+
+export function periodoAnterior(de, ate) {
+  const len = diffDays(de, ate) + 1;
+  const pAte = addDays(de, -1);
+  return { de: addDays(pAte, -(len - 1)), ate: pAte };
+}
+
+export function deltaHTML(cur, prev, sufixo = 'vs período anterior') {
+  if (!prev) return `<div class="stat-delta delta-flat">sem dados no período anterior</div>`;
+  const p = (cur - prev) / prev;
+  const cls = p > 0.005 ? 'delta-up' : p < -0.005 ? 'delta-down' : 'delta-flat';
+  const sinal = p > 0 ? '+' : '';
+  return `<div class="stat-delta ${cls}">${sinal}${fmtPct(p)} ${sufixo}</div>`;
+}
+
+export const stat = (valor, label, extra = '', cls = '') =>
+  `<div class="stat"><div class="stat-value ${cls}">${valor}</div><div class="stat-label">${label}</div>${extra}</div>`;
+
+export const tipoTag = t => t === 'medida' ? '<span class="tipo-medida">Sob medida</span>' : '<span class="tipo-estoque">Estoque</span>';
+export const emptyRow = (cols, msg = 'Nenhum resultado para os filtros selecionados') => `<tr><td colspan="${cols}" class="empty-cell">${msg}</td></tr>`;
+export const margemCls = m => m >= 0.30 ? 'positive' : m >= 0.20 ? '' : m >= 0 ? 'warning' : 'negative';
+// cores das categorias (ordem em que a API devolve as categorias)
+export const PALETA = ['#E8735A', '#F2B640', '#6FAE7B', '#3FA7A3', '#E58FB0', '#9B8DD6'];
+let CATEGORIAS = [];
+/** Guarda a ordem das categorias (define a cor de cada uma). */
+export function definirCategorias(lista) { CATEGORIAS = lista; }
+export const catCor = c => PALETA[Math.max(0, CATEGORIAS.indexOf(c)) % PALETA.length];
+export const catDot = c => `<span class="cat-dot" style="background:${catCor(c)}"></span>`;
+export const iniciais = nome => nome.split(' ').filter(Boolean).map(p => p[0]).slice(0, 2).join('').toUpperCase();
+
+let toastTimer;
+export function toast(msg, erro = false) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'show' + (erro ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.className = '', 3200);
+}
+
+export async function comCarregamento(el, fn) {
+  el?.classList.add('loading');
+  try { await fn(); }
+  catch (e) { console.error(e); toast(e.message || 'Falha ao carregar dados', true); }
+  finally { el?.classList.remove('loading'); }
+}
