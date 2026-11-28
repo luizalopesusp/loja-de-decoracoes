@@ -6,7 +6,8 @@ export const $  = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-export const fmtBRL = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+export const fmtBRL  = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+export const fmtBRL2 = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export const fmtInt = v => v.toLocaleString('pt-BR');
 export const fmtPct = v => isFinite(v) ? (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%' : '—';
 
@@ -16,19 +17,41 @@ export const parseISO = s => { const [y, m, d] = s.split('-').map(Number); retur
 export const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate() + n); return iso(d); };
 export const diffDays = (a, b) => Math.round((parseISO(b) - parseISO(a)) / 86400000);
 export const fmtDia = s => { const [y, m, d] = s.split('-'); return `${d}/${m}`; };
+export const fmtData = s => { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };
 export const fmtDataLonga = s => parseISO(s).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' });
 export const HOJE = iso(new Date());
 
 export const formData = form => Object.fromEntries(new FormData(form).entries());
 
+export const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+/** 'AAAA-MM' → { de: primeiro dia, ate: último dia } */
+export function intervaloMes(mes) {
+  const [y, m] = mes.split('-').map(Number);
+  return { de: iso(new Date(y, m - 1, 1)), ate: iso(new Date(y, m, 0)) };
+}
+export const nomeMes = mes => { const [y, m] = mes.split('-').map(Number); return `${MESES[m - 1]} de ${y}`; };
+export const MES_ATUAL = HOJE.slice(0, 7);
+/** Os últimos `n` meses (o atual primeiro), como 'AAAA-MM'. */
+export function ultimosMeses(n = 24) {
+  const d = new Date(); d.setDate(1);
+  return Array.from({ length: n }, (_, i) => iso(new Date(d.getFullYear(), d.getMonth() - i, 1)).slice(0, 7));
+}
+
+/** Período de comparação: o mês anterior, se [de, ate] for um mês inteiro;
+ *  senão, o período de mesmo tamanho imediatamente antes. */
 export function periodoAnterior(de, ate) {
+  const d0 = parseISO(de);
+  if (d0.getDate() === 1 && ate === intervaloMes(de.slice(0, 7)).ate) {
+    const fim = addDays(de, -1);
+    return { de: fim.slice(0, 8) + '01', ate: fim };
+  }
   const len = diffDays(de, ate) + 1;
   const pAte = addDays(de, -1);
   return { de: addDays(pAte, -(len - 1)), ate: pAte };
 }
 
-export function deltaHTML(cur, prev, sufixo = 'vs período anterior') {
-  if (!prev) return `<div class="stat-delta delta-flat">sem dados no período anterior</div>`;
+export function deltaHTML(cur, prev, sufixo = 'vs mês anterior') {
+  if (!prev) return `<div class="stat-delta delta-flat">sem vendas no mês anterior</div>`;
   const p = (cur - prev) / prev;
   const cls = p > 0.005 ? 'delta-up' : p < -0.005 ? 'delta-down' : 'delta-flat';
   const sinal = p > 0 ? '+' : '';
@@ -42,13 +65,31 @@ export const tipoTag = t => t === 'medida' ? '<span class="tipo-medida">Sob medi
 export const emptyRow = (cols, msg = 'Nenhum resultado para os filtros selecionados') => `<tr><td colspan="${cols}" class="empty-cell">${msg}</td></tr>`;
 export const margemCls = m => m >= 0.30 ? 'positive' : m >= 0.20 ? '' : m >= 0 ? 'warning' : 'negative';
 // cores das categorias (ordem em que a API devolve as categorias)
-export const PALETA = ['#E8735A', '#F2B640', '#6FAE7B', '#3FA7A3', '#E58FB0', '#9B8DD6'];
+export const PALETA = ['#2F6F9F', '#C98A2B', '#3E8E6A', '#8A5BA8', '#C45A5A', '#4F7A8A'];
 let CATEGORIAS = [];
 /** Guarda a ordem das categorias (define a cor de cada uma). */
 export function definirCategorias(lista) { CATEGORIAS = lista; }
 export const catCor = c => PALETA[Math.max(0, CATEGORIAS.indexOf(c)) % PALETA.length];
 export const catDot = c => `<span class="cat-dot" style="background:${catCor(c)}"></span>`;
 export const iniciais = nome => nome.split(' ').filter(Boolean).map(p => p[0]).slice(0, 2).join('').toUpperCase();
+
+/** Preenche os campos de um formulário a partir de um objeto (checkbox/radio inclusos). */
+export function preencherForm(form, dados) {
+  for (const el of form.elements) {
+    if (!el.name || !(el.name in dados)) continue;
+    const v = dados[el.name];
+    if (el.type === 'checkbox') el.checked = Array.isArray(v) ? v.includes(el.value) : Boolean(v);
+    else if (el.type === 'radio') el.checked = String(v) === el.value;
+    else el.value = v ?? '';
+  }
+}
+
+/** Mensagem de validação nativa do navegador para o primeiro campo inválido. */
+export function validarForm(form) {
+  const invalido = [...form.elements].find(el => el.willValidate && !el.checkValidity());
+  if (invalido) { invalido.reportValidity(); invalido.focus(); return false; }
+  return true;
+}
 
 let toastTimer;
 export function toast(msg, erro = false) {

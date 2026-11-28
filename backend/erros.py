@@ -32,8 +32,59 @@ def exigir_periodo(q: Dict[str, Any]) -> Dict[str, str]:
 
 
 def periodo_anterior(de: str, ate: str) -> Dict[str, str]:
-    """Período de mesmo tamanho imediatamente antes de [de, ate]."""
+    """Período usado na comparação: o mês anterior, se [de, ate] for um mês inteiro;
+    senão, o período de mesmo tamanho imediatamente antes."""
     d0, d1 = date.fromisoformat(de), date.fromisoformat(ate)
+    if d0.day == 1 and (d0.year, d0.month) == (d1.year, d1.month) and (d1 + timedelta(days=1)).day == 1:
+        fim = d0 - timedelta(days=1)          # mês inteiro → o mês anterior inteiro
+        return {"de": fim.replace(day=1).isoformat(), "ate": fim.isoformat()}
     tamanho = (d1 - d0).days + 1
     fim = d0 - timedelta(days=1)
     return {"de": (fim - timedelta(days=tamanho - 1)).isoformat(), "ate": fim.isoformat()}
+
+
+# ── validação do corpo JSON (POST/PUT) ──
+
+def texto(b: Dict[str, Any], campo: str, rotulo: str, maximo: int, obrigatorio: bool = True) -> Optional[str]:
+    """Texto sem espaços nas pontas. Vazio → erro (ou None, se não obrigatório)."""
+    v = b.get(campo)
+    v = v.strip() if isinstance(v, str) else ""
+    if not v:
+        if obrigatorio:
+            raise ErroAPI(400, f"Preencha o campo {rotulo}.")
+        return None
+    if len(v) > maximo:
+        raise ErroAPI(400, f"O campo {rotulo} aceita no máximo {maximo} caracteres.")
+    return v
+
+
+def inteiro(b: Dict[str, Any], campo: str, rotulo: str, minimo: int = 0) -> int:
+    v = b.get(campo)
+    if isinstance(v, bool) or not isinstance(v, int):
+        raise ErroAPI(400, f"{rotulo}: informe um número inteiro.")
+    if v < minimo:
+        raise ErroAPI(400, f"{rotulo}: o valor mínimo é {minimo}.")
+    return v
+
+
+def numero(b: Dict[str, Any], campo: str, rotulo: str, minimo: float = 0) -> float:
+    v = b.get(campo)
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise ErroAPI(400, f"{rotulo}: informe um número.")
+    if v < minimo:
+        raise ErroAPI(400, f"{rotulo}: o valor mínimo é {minimo}.")
+    return round(float(v), 2)
+
+
+def opcao(b: Dict[str, Any], campo: str, rotulo: str, validas) -> str:
+    v = b.get(campo)
+    if v not in validas:
+        raise ErroAPI(400, f"Valor inválido em {rotulo}.")
+    return v
+
+
+def data_iso(v: Any, rotulo: str = "Data") -> str:
+    try:
+        return date.fromisoformat(v).isoformat()
+    except (TypeError, ValueError):
+        raise ErroAPI(400, f"{rotulo}: use o formato AAAA-MM-DD.")

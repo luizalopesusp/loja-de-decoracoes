@@ -1,4 +1,4 @@
-"""GESTÃO DE FUNCIONÁRIOS E VEÍCULOS: agenda de visitas/entregas e disponibilidade."""
+"""VENDAS E AGENDA: agenda de visitas/entregas e disponibilidade de funcionários e veículos."""
 from flask import Blueprint, request
 
 from db import consultar, transacao
@@ -29,24 +29,6 @@ CONFLITO = """
 
 def _fmt_kg(kg: int) -> str:
     return f"{kg:,}".replace(",", ".") + " kg"
-
-
-@bp.get("/funcionarios")
-def funcionarios():
-    return {"funcionarios": consultar("""
-        SELECT f.*, COALESCE(array_agg(ff.funcao ORDER BY ff.funcao) FILTER (WHERE ff.funcao IS NOT NULL), '{}') AS funcoes
-        FROM funcionario f
-        LEFT JOIN funcionario_funcao ff ON ff.funcionario_id = f.id
-        GROUP BY f.id ORDER BY f.id
-    """)}
-
-
-@bp.get("/veiculos")
-def veiculos():
-    vs = consultar("SELECT * FROM veiculo ORDER BY id")
-    for v in vs:
-        v["capacidade"] = _fmt_kg(v["capacidade_kg"])
-    return {"veiculos": vs}
 
 
 @bp.get("/agendamentos")

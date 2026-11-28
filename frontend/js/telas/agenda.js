@@ -1,4 +1,4 @@
-/* Tela de VISITAS E ENTREGAS: calendário, lista do mês/dia, formulário de
+/* Tela de VISITAS E ENTREGAS (Vendas e agenda): calendário, lista do mês/dia, formulário de
    agendamento e disponibilidade de funcionários e veículos. */
 import { api } from '../api.js';
 import {
@@ -59,7 +59,7 @@ function renderListaAgenda() {
       <td class="muted">${fmtDia(e.data)}</td>
       <td class="muted" style="white-space:nowrap">${e.inicio}–${e.fim}</td>
       <td><span class="badge ${e.tipo === 'entrega' ? 'badge-coral' : 'badge-blue'}">${e.tipo === 'entrega' ? 'Entrega' : 'Visita'}</span></td>
-      <td>${esc(e.cliente)}<div class="muted" style="font-size:11px">${esc(e.endereco)}</div></td>
+      <td>${esc(e.cliente)}${e.venda_id ? ` <span class="badge badge-teal">Venda #${e.venda_id}</span>` : ''}<span class="sub">${esc(e.endereco)}</span></td>
       <td style="white-space:nowrap">${esc(e.funcionario)}</td>
       <td class="muted" style="white-space:nowrap">${e.veiculo ? esc(e.veiculo) : '—'}</td>
       <td><span class="badge ${badge}">${lbl}</span></td>

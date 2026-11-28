@@ -75,6 +75,11 @@ def mais_vendidos():
              r AS (SELECT g.*, ROW_NUMBER() OVER (PARTITION BY categoria ORDER BY qtd DESC, valor DESC) AS pos FROM g)
         SELECT * FROM r WHERE pos <= %(top)s ORDER BY pos
     """, f)
+    # quantidade vendida no período anterior (mês anterior), para comparação
+    ant = {**f, **periodo_anterior(f["de"], f["ate"])}
+    qtd_ant = {r["produto_id"]: r["qtd"] for r in consultar(POR_PRODUTO, ant)}
+    for x in ranking:
+        x["qtd_anterior"] = qtd_ant.get(x["produto_id"], 0)
     cats = consultar("SELECT nome FROM categoria WHERE %(categoria)s::text IS NULL OR nome = %(categoria)s ORDER BY id", f)
     return {"categorias": [
         {"categoria": c["nome"], "itens": [x for x in ranking if x["categoria"] == c["nome"]]} for c in cats
@@ -136,7 +141,7 @@ def lucro():
 def vendedores():
     q = request.args
     params = {**exigir_periodo(q), "equipe": opcional(q, "equipe")}
-    return {"vendedores": consultar("""
+    sql = """
         SELECT f.id, f.nome, f.equipe,
                COUNT(DISTINCT v.id)                    AS num_vendas,
                COALESCE(SUM(i.qtd * i.preco_unit), 0)  AS total
@@ -147,4 +152,9 @@ def vendedores():
           AND (%(equipe)s::text IS NULL OR f.equipe = %(equipe)s)
         GROUP BY f.id
         ORDER BY total DESC
-    """, params)}
+    """
+    vendedores_ = consultar(sql, params)
+    anterior = {r["id"]: r["total"] for r in consultar(sql, {**params, **periodo_anterior(params["de"], params["ate"])})}
+    for v in vendedores_:
+        v["total_anterior"] = anterior.get(v["id"], 0)
+    return {"vendedores": vendedores_}

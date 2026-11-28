@@ -3,8 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Gestão Comercial</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&display=swap" rel="stylesheet">
+<title>Ateliê da Casa · Gestão</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect width='34' height='34' rx='9' fill='%231D5C55'/%3E%3Cpath d='M8 16 L17 8 L26 16 V27 H8 Z' fill='%23F0A77F'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <!--
   Apenas a marcação das telas. A lógica está em js/ (ponto de entrada: js/main.js)
@@ -15,66 +17,222 @@
 </head>
 <body>
 
-<!-- ═════════════ SIDEBAR ═════════════ -->
-<nav>
-  <div class="nav-logo">
-    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
-      <path d="M7 15 L17 5 L27 15 V29 H7 Z" fill="#E0623F"/>
-      <rect x="14" y="20" width="6" height="9" rx="3" fill="#F6EBDD"/>
-      <circle cx="26" cy="9" r="4" fill="#F2B640"/>
-    </svg>
-    <div><b>Ateliê da Casa</b><small>gestão da loja</small></div>
+<!-- ═════════════════════════════ LOGIN ═════════════════════════════ -->
+<div id="tela-login" class="login" hidden>
+  <aside class="login-marca">
+    <div class="brand brand-claro">
+      <svg width="36" height="36" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#FFFFFF" fill-opacity=".12"/><path d="M8 16 L17 8 L26 16 V27 H8 Z" fill="#F0A77F"/><rect x="14.5" y="20" width="5" height="7" rx="2.5" fill="#1D5C55"/></svg>
+      <div><b>Ateliê da Casa</b><small>Sistema de gestão</small></div>
+    </div>
+    <div class="login-chamada">
+      <h2>Vendas, estoque e agenda da loja em um só lugar.</h2>
+      <ul>
+        <li>Controle financeiro com margem e desempenho da equipe</li>
+        <li>Estoque de pronta-entrega e produção sob medida</li>
+        <li>Visitas, entregas e registro de vendas</li>
+      </ul>
+    </div>
+  </aside>
+
+  <main class="login-area">
+    <form class="login-form" id="login-form" autocomplete="on" novalidate>
+      <div class="brand login-brand-mobile">
+        <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#1D5C55"/><path d="M8 16 L17 8 L26 16 V27 H8 Z" fill="#F0A77F"/><rect x="14.5" y="20" width="5" height="7" rx="2.5" fill="#1D5C55"/></svg>
+        <div><b>Ateliê da Casa</b><small>Sistema de gestão</small></div>
+      </div>
+      <h1>Entrar</h1>
+      <p class="login-sub">Use o usuário e a senha cadastrados para você.</p>
+
+      <div class="form-row">
+        <label class="form-label" for="login-usuario">Usuário</label>
+        <input type="text" id="login-usuario" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <div class="form-row">
+        <label class="form-label" for="login-senha">Senha</label>
+        <div class="campo-senha">
+          <input type="password" id="login-senha" name="senha" autocomplete="current-password" required>
+          <button type="button" class="ver-senha" id="login-ver-senha" aria-label="Mostrar senha">Mostrar</button>
+        </div>
+      </div>
+      <div class="login-erro" id="login-erro" role="alert" hidden></div>
+      <button class="btn btn-primary btn-block btn-lg" id="login-entrar">Entrar</button>
+
+      <div class="login-dica">
+        Acesso de demonstração: <code>admin</code> / <code>admin123</code>
+      </div>
+      <div class="login-conexao"><span class="dot" id="login-conn-dot"></span><span id="login-conn-label">Verificando servidor…</span></div>
+    </form>
+  </main>
+</div>
+
+<!-- ═════════════════════════════ SISTEMA ═════════════════════════════ -->
+<div id="app" hidden>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#inicio">
+      <svg width="32" height="32" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#1D5C55"/><path d="M8 16 L17 8 L26 16 V27 H8 Z" fill="#F0A77F"/><rect x="14.5" y="20" width="5" height="7" rx="2.5" fill="#1D5C55"/></svg>
+      <div><b>Ateliê da Casa</b><small>Gestão da loja</small></div>
+    </a>
+
+    <button class="menu-toggle" type="button" id="menu-toggle" aria-expanded="false" aria-controls="menu" aria-label="Abrir menu">
+      <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    </button>
+
+    <nav class="menu" id="menu" aria-label="Menu principal">
+      <div class="menu-grupo menu-simples">
+        <a class="menu-btn" href="#inicio" data-section="inicio">Início</a>
+      </div>
+      <!-- CONTROLE FINANCEIRO -->
+      <div class="menu-grupo">
+        <button class="menu-btn" type="button" aria-expanded="false">Controle financeiro<svg class="chev" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg></button>
+        <div class="menu-drop">
+          <a href="#vendas" data-section="vendas">
+            <span class="menu-ico"><svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>
+            <span><b>Volume de vendas</b><small>Quantidade e valor vendidos no período</small></span>
+          </a>
+          <a href="#mais-vendidos" data-section="mais-vendidos">
+            <span class="menu-ico"><svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>
+            <span><b>Produtos mais vendidos</b><small>Ranking por categoria no mês</small></span>
+          </a>
+          <a href="#lucro" data-section="lucro">
+            <span class="menu-ico"><svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>
+            <span><b>Lucro percentual</b><small>Margem por produto e categoria</small></span>
+          </a>
+          <a href="#vendedores" data-section="vendedores">
+            <span class="menu-ico"><svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+            <span><b>Vendedores</b><small>Desempenho individual da equipe</small></span>
+          </a>
+        </div>
+      </div>
+
+      <!-- CONTROLE DE ESTOQUE -->
+      <div class="menu-grupo">
+        <button class="menu-btn" type="button" aria-expanded="false">Controle de estoque<svg class="chev" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg></button>
+        <div class="menu-drop">
+          <a href="#estoque" data-section="estoque">
+            <span class="menu-ico"><svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></span>
+            <span><b>Estoque</b><small>Saldos, níveis e movimentações</small></span>
+          </a>
+          <a href="#cad-produtos" data-section="cad-produtos">
+            <span class="menu-ico"><svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></span>
+            <span><b>Cadastro de produtos</b><small>Novos produtos, preços e limites de estoque</small></span>
+          </a>
+          <a href="#cad-fornecedores" data-section="cad-fornecedores">
+            <span class="menu-ico"><svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><line x1="9" y1="9" x2="9" y2="9.01"/><line x1="9" y1="12" x2="9" y2="12.01"/><line x1="9" y1="15" x2="9" y2="15.01"/></svg></span>
+            <span><b>Cadastrar fornecedor</b><small>Empresas que fornecem os produtos</small></span>
+          </a>
+        </div>
+      </div>
+
+      <!-- VENDAS E AGENDA -->
+      <div class="menu-grupo">
+        <button class="menu-btn" type="button" aria-expanded="false">Vendas e agenda<svg class="chev" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg></button>
+        <div class="menu-drop">
+          <a href="#registrar-venda" data-section="registrar-venda">
+            <span class="menu-ico"><svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg></span>
+            <span><b>Registrar venda</b><small>Produtos vendidos e visitas ao cliente</small></span>
+          </a>
+          <a href="#agenda" data-section="agenda">
+            <span class="menu-ico"><svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
+            <span><b>Visitas e entregas</b><small>Agenda de funcionários e veículos</small></span>
+          </a>
+        </div>
+      </div>
+
+      <!-- CADASTROS -->
+      <div class="menu-grupo">
+        <button class="menu-btn" type="button" aria-expanded="false">Cadastros<svg class="chev" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg></button>
+        <div class="menu-drop">
+          <a href="#cad-funcionarios" data-section="cad-funcionarios">
+            <span class="menu-ico"><svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg></span>
+            <span><b>Funcionários</b><small>Equipe, funções e acesso ao sistema</small></span>
+          </a>
+          <a href="#cad-veiculos" data-section="cad-veiculos">
+            <span class="menu-ico"><svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></span>
+            <span><b>Veículos</b><small>Frota usada nas entregas</small></span>
+          </a>
+        </div>
+      </div>
+    </nav>
+
+    <div class="topbar-dir">
+      <span class="conn" id="conn" title="" hidden><span class="dot" id="conn-dot"></span><span id="conn-label">Dados simulados</span></span>
+      <div class="menu-grupo usuario">
+        <button class="usuario-btn" type="button" aria-expanded="false" aria-label="Menu do usuário">
+          <span class="avatar" id="usuario-avatar"></span>
+          <span class="usuario-txt"><b id="usuario-nome"></b><small id="usuario-cargo"></small></span>
+          <svg class="chev" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="menu-drop menu-drop-direita">
+          <div class="menu-drop-info" id="usuario-login"></div>
+          <button type="button" class="menu-item" id="btn-sair">
+            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            Sair do sistema
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
-  <div class="nav-dots"><i style="background:var(--c1)"></i><i style="background:var(--c2)"></i><i style="background:var(--c3)"></i><i style="background:var(--c4)"></i><i style="background:var(--c5)"></i></div>
+</header>
 
-  <div class="nav-group">Dados financeiros</div>
-  <a href="#vendas" data-section="vendas">
-    <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-    Volume de Vendas
-  </a>
-  <a href="#mais-vendidos" data-section="mais-vendidos">
-    <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><polyline points="18 20 18 10"/><polyline points="12 20 12 4"/><polyline points="6 20 6 14"/></svg>
-    Mais Vendidos
-  </a>
-  <a href="#lucro" data-section="lucro">
-    <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-    Lucro Percentual
-  </a>
-  <a href="#vendedores" data-section="vendedores">
-    <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-    Vendedores
-  </a>
+<main class="conteudo">
 
-  <div class="nav-group">Controle de estoque</div>
-  <a href="#estoque" data-section="estoque">
-    <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-    Estoque
-  </a>
+  <!-- ═════════════ INÍCIO ═════════════ -->
+  <section id="inicio">
+    <div class="section-header inicio-header">
+      <div>
+        <div class="inicio-data" id="in-data"></div>
+        <h1 id="in-saudacao">Olá</h1>
+        <p>Resumo da loja em <span id="in-mes"></span>.</p>
+      </div>
+      <div class="inicio-acoes">
+        <a class="btn btn-secondary" href="#agenda">Agendar visita</a>
+        <a class="btn btn-primary" href="#registrar-venda">+ Registrar venda</a>
+      </div>
+    </div>
 
-  <div class="nav-group">Funcionários e veículos</div>
-  <a href="#agenda" data-section="agenda">
-    <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-    Visitas e Entregas
-  </a>
+    <div class="stats-row" id="in-stats"></div>
 
-  <div class="nav-footer"><span class="dot" id="conn-dot"></span><span id="conn-label">Dados simulados</span></div>
-</nav>
+    <div class="inicio-grid">
+      <div>
+        <div class="subsection-title inicio-titulo">Acesso rápido</div>
+        <div class="atalhos">
+          <a class="atalho" href="#registrar-venda"><span class="atalho-ico ico-verde"><svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg></span><b>Registrar venda</b><small>Produtos e visitas do cliente</small></a>
+          <a class="atalho" href="#agenda"><span class="atalho-ico ico-azul"><svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><b>Visitas e entregas</b><small>Agenda da equipe e da frota</small></a>
+          <a class="atalho" href="#estoque"><span class="atalho-ico ico-laranja"><svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></span><b>Estoque</b><small>Saldos e movimentações</small></a>
+          <a class="atalho" href="#cad-produtos"><span class="atalho-ico ico-roxo"><svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></span><b>Cadastrar produto</b><small>Preços e limites de estoque</small></a>
+          <a class="atalho" href="#vendas"><span class="atalho-ico ico-verde"><svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span><b>Volume de vendas</b><small>Faturamento do mês</small></a>
+          <a class="atalho" href="#lucro"><span class="atalho-ico ico-azul"><svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span><b>Lucro percentual</b><small>Margem por categoria</small></a>
+          <a class="atalho" href="#vendedores"><span class="atalho-ico ico-laranja"><svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><b>Vendedores</b><small>Ranking da equipe</small></a>
+          <a class="atalho" href="#cad-funcionarios"><span class="atalho-ico ico-roxo"><svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg></span><b>Funcionários</b><small>Equipe e acessos</small></a>
+        </div>
 
-<main>
+        <div class="card inicio-alertas">
+          <div class="card-header">Estoque em alerta <a class="link-header" href="#estoque">Ver estoque →</a></div>
+          <div id="in-alertas"></div>
+        </div>
+      </div>
 
-  <!-- ═════════════ DADOS FINANCEIROS · VOLUME DE VENDAS ═════════════ -->
+      <div class="card">
+        <div class="card-header">Próximas visitas <a class="link-header" href="#agenda">Ver agenda →</a></div>
+        <div class="proximas" id="in-visitas"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════════════ CONTROLE FINANCEIRO · VOLUME DE VENDAS ═════════════ -->
   <section id="vendas">
     <div class="section-header">
-      <div class="section-eyebrow">Dados financeiros</div>
-      <h1>Volume de Vendas</h1>
-      <p>Quantidade e valor vendidos no período, separando produtos de estoque e sob medida</p>
+      <div>
+        <div class="section-eyebrow">Controle financeiro</div>
+        <h1>Volume de vendas</h1>
+      </div>
     </div>
 
     <form class="filters" data-load="vendas">
-      <span class="filter-label">Período</span>
-      <input type="date" name="de" class="f-de" required>
-      <span class="filter-label">até</span>
-      <input type="date" name="ate" class="f-ate" required>
+      <span class="filter-label">Mês</span>
+      <select name="mes" class="f-mes" aria-label="Mês" required></select>
       <select name="tipo">
         <option value="">Estoque e sob medida</option>
         <option value="estoque">Somente estoque</option>
@@ -91,7 +249,7 @@
         <thead>
           <tr>
             <th>Produto</th><th>Tipo</th><th>Categoria</th>
-            <th class="right">Qtd. vendida</th><th class="right">Valor total</th><th class="right">Preço médio</th>
+            <th class="right">Qtd. vendida</th><th class="right">Valor total</th>
           </tr>
         </thead>
         <tbody id="v-tbody"></tbody>
@@ -99,12 +257,13 @@
     </div>
   </section>
 
-  <!-- ═════════════ DADOS FINANCEIROS · MAIS VENDIDOS ═════════════ -->
+  <!-- ═════════════ CONTROLE FINANCEIRO · MAIS VENDIDOS ═════════════ -->
   <section id="mais-vendidos">
     <div class="section-header">
-      <div class="section-eyebrow">Dados financeiros</div>
-      <h1>Mais Vendidos por Categoria</h1>
-      <p>Os X itens com maior quantidade vendida dentro de cada categoria de produto</p>
+      <div>
+        <div class="section-eyebrow">Controle financeiro</div>
+        <h1>Produtos mais vendidos</h1>
+      </div>
     </div>
 
     <form class="filters" data-load="mais-vendidos">
@@ -112,29 +271,26 @@
       <input type="number" name="top" value="5" min="1" max="50" required>
       <span class="filter-label">por categoria</span>
       <select name="categoria" class="sel-categoria"><option value="">Todas as categorias</option></select>
-      <span class="filter-label">Período</span>
-      <input type="date" name="de" class="f-de" required>
-      <span class="filter-label">até</span>
-      <input type="date" name="ate" class="f-ate" required>
+      <span class="filter-label">Mês</span>
+      <select name="mes" class="f-mes" aria-label="Mês" required></select>
       <button class="btn btn-primary">Consultar</button>
     </form>
 
     <div class="two-col" id="mv-grid"></div>
   </section>
 
-  <!-- ═════════════ DADOS FINANCEIROS · LUCRO ═════════════ -->
+  <!-- ═════════════ CONTROLE FINANCEIRO · LUCRO ═════════════ -->
   <section id="lucro">
     <div class="section-header">
-      <div class="section-eyebrow">Dados financeiros</div>
-      <h1>Lucro Percentual</h1>
-      <p>Margem sobre a venda, considerando o custo de compra dos fornecedores e o preço de venda</p>
+      <div>
+        <div class="section-eyebrow">Controle financeiro</div>
+        <h1>Lucro percentual</h1>
+      </div>
     </div>
 
     <form class="filters" data-load="lucro">
-      <span class="filter-label">Período</span>
-      <input type="date" name="de" class="f-de" required>
-      <span class="filter-label">até</span>
-      <input type="date" name="ate" class="f-ate" required>
+      <span class="filter-label">Mês</span>
+      <select name="mes" class="f-mes" aria-label="Mês" required></select>
       <select name="tipo">
         <option value="">Estoque e sob medida</option>
         <option value="estoque">Somente estoque</option>
@@ -144,12 +300,15 @@
       <button class="btn btn-primary">Consultar</button>
     </form>
 
-    <div class="lucro-grid" id="l-cards"></div>
+    <div class="lucro-topo">
+      <div id="l-cards"></div>
+      <div class="card">
+        <div class="card-header">Margem por categoria <span class="note">margem = (receita − custo) ÷ receita</span></div>
+        <div class="col-chart" id="l-cats"></div>
+      </div>
+    </div>
 
-    <div class="subsection-title">Margem por categoria</div>
-    <div class="table-wrap"><div class="bar-chart" id="l-cats"></div></div>
-
-    <div class="subsection-title">Por produto <span class="note">margem = (receita − custo) ÷ receita · markup = (receita − custo) ÷ custo</span></div>
+    <div class="subsection-title">Por produto</div>
     <div class="table-wrap">
       <table>
         <thead>
@@ -157,7 +316,7 @@
             <th>Produto</th><th>Fornecedor</th>
             <th class="right">Custo unit.</th><th class="right">Preço venda</th><th class="right">Qtd.</th>
             <th class="right">Custo total</th><th class="right">Receita</th><th class="right">Lucro</th>
-            <th class="right">Margem</th><th class="right">Markup</th>
+            <th class="right">Margem</th>
           </tr>
         </thead>
         <tbody id="l-tbody"></tbody>
@@ -165,24 +324,24 @@
     </div>
   </section>
 
-  <!-- ═════════════ DADOS FINANCEIROS · VENDEDORES ═════════════ -->
+  <!-- ═════════════ CONTROLE FINANCEIRO · VENDEDORES ═════════════ -->
   <section id="vendedores">
     <div class="section-header">
-      <div class="section-eyebrow">Dados financeiros</div>
-      <h1>Desempenho dos Vendedores</h1>
-      <p>Total em vendas por vendedor no período</p>
+      <div>
+        <div class="section-eyebrow">Controle financeiro</div>
+        <h1>Desempenho dos vendedores</h1>
+      </div>
     </div>
 
     <form class="filters" data-load="vendedores">
-      <span class="filter-label">Período</span>
-      <input type="date" name="de" class="f-de" required>
-      <span class="filter-label">até</span>
-      <input type="date" name="ate" class="f-ate" required>
+      <span class="filter-label">Mês</span>
+      <select name="mes" class="f-mes" aria-label="Mês" required></select>
       <select name="equipe">
         <option value="">Todas as equipes</option>
-        <option>Loja</option>
-        <option>Campo</option>
-        <option>Online</option>
+        <option>Venda</option>
+        <option>Costura</option>
+        <option>Instalação</option>
+        <option>Gestão</option>
       </select>
       <button class="btn btn-primary">Consultar</button>
     </form>
@@ -191,12 +350,14 @@
     <div class="table-wrap" id="s-list"></div>
   </section>
 
-  <!-- ═════════════ CONTROLE DE ESTOQUE ═════════════ -->
+  <!-- ═════════════ CONTROLE DE ESTOQUE · ESTOQUE ═════════════ -->
   <section id="estoque">
     <div class="section-header">
-      <div class="section-eyebrow">Controle de estoque</div>
-      <h1>Estoque</h1>
-      <p>Quantidade disponível de cada produto, incluindo peças sob medida prontas e em produção</p>
+      <div>
+        <div class="section-eyebrow">Controle de estoque</div>
+        <h1>Estoque</h1>
+      </div>
+      <a class="btn btn-secondary" href="#cad-produtos">+ Cadastrar produto</a>
     </div>
 
     <form class="filters" data-load="estoque" data-auto>
@@ -229,12 +390,249 @@
     </div>
   </section>
 
-  <!-- ═════════════ FUNCIONÁRIOS E VEÍCULOS · AGENDA ═════════════ -->
+  <!-- ═════════════ CONTROLE DE ESTOQUE · CADASTRO DE PRODUTOS ═════════════ -->
+  <section id="cad-produtos">
+    <div class="section-header">
+      <div>
+        <div class="section-eyebrow">Controle de estoque</div>
+        <h1>Cadastro de produtos</h1>
+        <p>Inclua produtos no estoque e ajuste preços, fornecedores e limites de quantidade</p>
+      </div>
+    </div>
+
+    <div class="cadastro-layout">
+      <div>
+        <div class="filters filters-compactos">
+          <input type="search" id="cp-busca" placeholder="Buscar por nome ou fornecedor…" aria-label="Buscar produto">
+          <select id="cp-categoria" class="sel-categoria" aria-label="Categoria"><option value="">Todas as categorias</option></select>
+          <span class="filtro-total" id="cp-total"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Produto</th><th>Tipo</th><th>Fornecedor</th><th class="right">Custo</th><th class="right">Preço</th><th class="right">Margem</th><th class="right">Estoque</th><th></th></tr>
+            </thead>
+            <tbody id="cp-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <form class="card card-form" id="cp-form" autocomplete="off" novalidate>
+        <div class="card-header"><span id="cp-titulo">Novo produto</span><span class="badge badge-blue" id="cp-editando" hidden>Editando</span></div>
+        <div class="card-body">
+          <input type="hidden" name="id">
+          <div class="form-row">
+            <label class="form-label" for="cp-nome">Nome do produto</label>
+            <input type="text" id="cp-nome" name="nome" maxlength="120" required>
+          </div>
+          <div class="form-row">
+            <span class="form-label">Tipo</span>
+            <div class="seg">
+              <label><input type="radio" name="tipo" value="estoque" checked><span>Estoque</span></label>
+              <label><input type="radio" name="tipo" value="medida"><span>Sob medida</span></label>
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-row">
+              <label class="form-label" for="cp-categoria-f">Categoria</label>
+              <select id="cp-categoria-f" name="categoria" class="sel-categoria-f" required></select>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="cp-unidade">Unidade</label>
+              <input type="text" id="cp-unidade" name="unidade" list="unidades" maxlength="10" placeholder="un." required>
+              <datalist id="unidades"><option value="un."><option value="cx."><option value="peças"><option value="lata"><option value="m²"><option value="m"></datalist>
+            </div>
+          </div>
+          <div class="form-row">
+            <label class="form-label" for="cp-fornecedor">Fornecedor</label>
+            <select id="cp-fornecedor" name="fornecedor_id" required></select>
+          </div>
+          <div class="form-row-2">
+            <div class="form-row">
+              <label class="form-label" for="cp-custo">Custo (R$)</label>
+              <input type="number" id="cp-custo" name="custo" min="0" step="0.01" required>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="cp-preco">Preço de venda (R$)</label>
+              <input type="number" id="cp-preco" name="preco" min="0" step="0.01" required>
+            </div>
+          </div>
+          <div class="form-hint" id="cp-margem"></div>
+          <div class="form-row-3">
+            <div class="form-row" id="cp-qtd-row">
+              <label class="form-label" for="cp-qtd">Qtd. inicial</label>
+              <input type="number" id="cp-qtd" name="qtd" min="0" step="1" value="0" required>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="cp-min" id="cp-min-label">Estoque mín.</label>
+              <input type="number" id="cp-min" name="qtd_min" min="0" step="1" value="0" required>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="cp-max" id="cp-max-label">Estoque máx.</label>
+              <input type="number" id="cp-max" name="qtd_max" min="0" step="1" value="0" required>
+            </div>
+          </div>
+        </div>
+        <div class="card-footer">
+          <button type="button" class="btn btn-ghost" id="cp-cancelar">Limpar</button>
+          <button class="btn btn-primary" id="cp-salvar">Cadastrar produto</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ═════════════ CONTROLE DE ESTOQUE · FORNECEDORES ═════════════ -->
+  <section id="cad-fornecedores">
+    <div class="section-header">
+      <div>
+        <div class="section-eyebrow">Controle de estoque</div>
+        <h1>Fornecedores</h1>
+      </div>
+    </div>
+
+    <div class="cadastro-layout">
+      <div>
+        <div class="filters filters-compactos">
+          <input type="search" id="cfo-busca" placeholder="Buscar por nome ou CNPJ…" aria-label="Buscar fornecedor">
+          <span class="filtro-total" id="cfo-total"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Fornecedor</th><th>Contato</th><th class="right">Produtos</th><th></th></tr></thead>
+            <tbody id="cfo-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <form class="card card-form" id="cfo-form" autocomplete="off" novalidate>
+        <div class="card-header"><span id="cfo-titulo">Novo fornecedor</span><span class="badge badge-blue" id="cfo-editando" hidden>Editando</span></div>
+        <div class="card-body">
+          <input type="hidden" name="id">
+          <div class="form-row">
+            <label class="form-label" for="cfo-nome">Razão social ou nome</label>
+            <input type="text" id="cfo-nome" name="nome" maxlength="120" required>
+          </div>
+          <div class="form-row">
+            <label class="form-label" for="cfo-cnpj">CNPJ <span class="opcional">opcional</span></label>
+            <input type="text" id="cfo-cnpj" name="cnpj" maxlength="18" inputmode="numeric" placeholder="00.000.000/0000-00">
+          </div>
+          <div class="form-row-2">
+            <div class="form-row">
+              <label class="form-label" for="cfo-tel">Telefone <span class="opcional">opcional</span></label>
+              <input type="text" id="cfo-tel" name="telefone" maxlength="20" inputmode="tel" placeholder="(11) 0000-0000">
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="cfo-email">E-mail <span class="opcional">opcional</span></label>
+              <input type="text" id="cfo-email" name="email" maxlength="120" inputmode="email" placeholder="contato@empresa.com.br">
+            </div>
+          </div>
+        </div>
+        <div class="card-footer">
+          <button type="button" class="btn btn-ghost" id="cfo-cancelar">Limpar</button>
+          <button class="btn btn-primary" id="cfo-salvar">Cadastrar fornecedor</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ═════════════ VENDAS E AGENDA · REGISTRAR VENDA ═════════════ -->
+  <section id="registrar-venda">
+    <div class="section-header">
+      <div>
+        <div class="section-eyebrow">Vendas e agenda</div>
+        <h1>Registrar venda</h1>
+      </div>
+    </div>
+
+    <form class="venda-layout" id="venda-form" autocomplete="off" novalidate>
+      <div class="venda-etapas">
+        <div class="card">
+          <div class="card-header"><span class="passo">1</span>Dados da venda</div>
+          <div class="card-body form-grid-3">
+            <div class="form-row">
+              <label class="form-label" for="vd-data">Data</label>
+              <input type="date" id="vd-data" name="data" required>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="vd-vendedor">Vendedor</label>
+              <select id="vd-vendedor" name="vendedor_id" required></select>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="vd-cliente">Cliente</label>
+              <input type="text" id="vd-cliente" name="cliente" maxlength="120" placeholder="Opcional em vendas de balcão">
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><span class="passo">2</span>Produtos comprados</div>
+          <div class="card-body">
+            <div class="add-item">
+              <div class="form-row">
+                <label class="form-label" for="vi-produto">Produto</label>
+                <select id="vi-produto"></select>
+              </div>
+              <div class="form-row add-item-qtd">
+                <label class="form-label" for="vi-qtd">Quantidade</label>
+                <input type="number" id="vi-qtd" min="1" step="1" value="1">
+              </div>
+              <button type="button" class="btn btn-secondary" id="vi-add">Adicionar</button>
+            </div>
+            <div class="form-hint" id="vi-info"></div>
+          </div>
+          <div class="tabela-itens">
+            <table>
+              <thead><tr><th>Produto</th><th class="right">Qtd.</th><th class="right">Preço unit. (R$)</th><th class="right">Subtotal</th><th></th></tr></thead>
+              <tbody id="vi-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><span class="passo">3</span>Visitas realizadas <span class="note">visitas dos últimos 90 dias ainda sem venda</span></div>
+          <div class="card-body">
+            <input type="search" id="vv-busca" placeholder="Filtrar por cliente ou funcionário…" aria-label="Filtrar visitas">
+            <div class="visitas-lista" id="vv-lista"></div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="card venda-resumo">
+        <div class="card-header">Resumo da venda</div>
+        <div class="card-body">
+          <dl class="resumo-linhas">
+            <div><dt>Itens</dt><dd id="vr-itens">0</dd></div>
+            <div><dt>Saem do estoque</dt><dd id="vr-estoque">0</dd></div>
+            <div><dt>Entram em produção</dt><dd id="vr-medida">0</dd></div>
+            <div><dt>Visitas vinculadas</dt><dd id="vr-visitas">0</dd></div>
+            <div><dt>Margem estimada</dt><dd id="vr-margem">—</dd></div>
+          </dl>
+          <div class="resumo-total"><span>Total</span><strong id="vr-total">R$ 0,00</strong></div>
+          <div class="resumo-avisos" id="vr-avisos"></div>
+          <button class="btn btn-primary btn-block btn-lg" id="vr-salvar">Registrar venda</button>
+          <button type="button" class="btn btn-ghost btn-block" id="vr-limpar">Limpar formulário</button>
+        </div>
+      </aside>
+    </form>
+
+    <div class="subsection-title">Vendas recentes</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Venda</th><th>Data</th><th>Cliente</th><th>Vendedor</th><th>Produtos</th><th>Visitas</th><th class="right">Total</th></tr></thead>
+        <tbody id="vd-recentes"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ═════════════ VENDAS E AGENDA · VISITAS E ENTREGAS ═════════════ -->
   <section id="agenda">
     <div class="section-header">
-      <div class="section-eyebrow">Gestão de funcionários e veículos</div>
-      <h1>Visitas e Entregas</h1>
-      <p>Agende atribuindo funcionários e veículos conforme a disponibilidade no horário escolhido</p>
+      <div>
+        <div class="section-eyebrow">Vendas e agenda</div>
+        <h1>Visitas e entregas</h1>
+        <p>Agende atribuindo funcionários e veículos conforme a disponibilidade no horário escolhido</p>
+      </div>
+      <a class="btn btn-secondary" href="#registrar-venda">Registrar venda</a>
     </div>
 
     <div class="agenda-layout">
@@ -245,8 +643,8 @@
             <div style="text-align:center">
               <div class="calendar-month" id="cal-month-label"></div>
               <div class="cal-legend">
-                <span><i style="background:var(--c4)"></i>Visita</span>
-                <span><i style="background:var(--c1)"></i>Entrega</span>
+                <span><i class="leg-visita"></i>Visita</span>
+                <span><i class="leg-entrega"></i>Entrega</span>
               </div>
             </div>
             <button class="cal-nav" type="button" data-cal="1" aria-label="Próximo mês">›</button>
@@ -316,7 +714,7 @@
               <input type="text" id="ag-obs" name="obs" placeholder="Opcional">
             </div>
             <div class="form-hint" id="ag-hint"></div>
-            <button class="btn btn-primary" style="width:100%">Agendar</button>
+            <button class="btn btn-primary btn-block">Agendar</button>
           </div>
         </form>
 
@@ -333,7 +731,136 @@
     </div>
   </section>
 
+  <!-- ═════════════ CADASTROS · FUNCIONÁRIOS ═════════════ -->
+  <section id="cad-funcionarios">
+    <div class="section-header">
+      <div>
+        <div class="section-eyebrow">Cadastros</div>
+        <h1>Funcionários</h1>
+      </div>
+    </div>
+
+    <div class="stats-row" id="cf-stats"></div>
+
+    <div class="cadastro-layout">
+      <div>
+        <div class="filters filters-compactos">
+          <input type="search" id="cf-busca" placeholder="Buscar por nome ou cargo…" aria-label="Buscar funcionário">
+          <select id="cf-equipe" aria-label="Equipe"><option value="">Todas as equipes</option></select>
+          <span class="filtro-total" id="cf-total"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Funcionário</th><th>Equipe</th><th>Atua em</th><th>Acesso</th><th></th></tr></thead>
+            <tbody id="cf-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <form class="card card-form" id="cf-form" autocomplete="off" novalidate>
+        <div class="card-header"><span id="cf-titulo">Novo funcionário</span><span class="badge badge-blue" id="cf-editando" hidden>Editando</span></div>
+        <div class="card-body">
+          <input type="hidden" name="id">
+          <div class="form-row">
+            <label class="form-label" for="cf-nome">Nome completo</label>
+            <input type="text" id="cf-nome" name="nome" maxlength="120" required>
+          </div>
+          <div class="form-row-2">
+            <div class="form-row">
+              <label class="form-label" for="cf-cargo">Cargo</label>
+              <input type="text" id="cf-cargo" name="cargo" maxlength="60" list="cargos" required>
+              <datalist id="cargos"><option value="Vendedor"><option value="Vendedora"><option value="Motorista"><option value="Montador"><option value="Montadora"><option value="Gerente"></datalist>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="cf-equipe-f">Equipe</label>
+              <select id="cf-equipe-f" name="equipe" required></select>
+            </div>
+          </div>
+          <fieldset class="grupo-campos">
+            <legend>Atribuições</legend>
+            <label class="check"><input type="checkbox" name="vendedor"><span>Vendedor</span></label>
+            <label class="check"><input type="checkbox" name="funcoes" value="visita"><span>Realiza visitas</span></label>
+            <label class="check"><input type="checkbox" name="funcoes" value="entrega"><span>Realiza entregas</span></label>
+          </fieldset>
+          <fieldset class="grupo-campos">
+            <legend>Acesso ao sistema</legend>
+            <div class="form-row-2">
+              <div class="form-row">
+                <label class="form-label" for="cf-login">Usuário</label>
+                <input type="text" id="cf-login" name="login" maxlength="40" autocapitalize="none" spellcheck="false" placeholder="sem acesso">
+              </div>
+              <div class="form-row">
+                <label class="form-label" for="cf-senha">Senha</label>
+                <input type="password" id="cf-senha" name="senha" minlength="6" autocomplete="new-password">
+              </div>
+            </div>
+            <div class="form-hint" id="cf-dica-acesso">Deixe o usuário em branco para quem não precisa entrar no sistema.</div>
+          </fieldset>
+        </div>
+        <div class="card-footer">
+          <button type="button" class="btn btn-ghost" id="cf-cancelar">Limpar</button>
+          <button class="btn btn-primary" id="cf-salvar">Cadastrar funcionário</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ═════════════ CADASTROS · VEÍCULOS ═════════════ -->
+  <section id="cad-veiculos">
+    <div class="section-header">
+      <div>
+        <div class="section-eyebrow">Cadastros</div>
+        <h1>Veículos</h1>
+        <p>Frota disponível para entregas. Veículos em manutenção não aparecem na agenda.</p>
+      </div>
+    </div>
+
+    <div class="stats-row" id="cv-stats"></div>
+
+    <div class="cadastro-layout">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Veículo</th><th>Placa</th><th class="right">Capacidade</th><th>Situação</th><th></th></tr></thead>
+          <tbody id="cv-tbody"></tbody>
+        </table>
+      </div>
+
+      <form class="card card-form" id="cv-form" autocomplete="off" novalidate>
+        <div class="card-header"><span id="cv-titulo">Novo veículo</span><span class="badge badge-blue" id="cv-editando" hidden>Editando</span></div>
+        <div class="card-body">
+          <input type="hidden" name="id">
+          <div class="form-row">
+            <label class="form-label" for="cv-modelo">Modelo</label>
+            <input type="text" id="cv-modelo" name="modelo" maxlength="60" placeholder="Ex.: Fiorino, Sprinter, HR" required>
+          </div>
+          <div class="form-row-2">
+            <div class="form-row">
+              <label class="form-label" for="cv-placa">Placa</label>
+              <input type="text" id="cv-placa" name="placa" maxlength="8" placeholder="ABC1D23" autocapitalize="characters" required>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="cv-cap">Capacidade (kg)</label>
+              <input type="number" id="cv-cap" name="capacidade_kg" min="1" step="1" required>
+            </div>
+          </div>
+          <div class="form-row">
+            <span class="form-label">Situação</span>
+            <div class="seg">
+              <label><input type="radio" name="status" value="ativo" checked><span>Ativo</span></label>
+              <label><input type="radio" name="status" value="manutencao"><span>Em manutenção</span></label>
+            </div>
+          </div>
+        </div>
+        <div class="card-footer">
+          <button type="button" class="btn btn-ghost" id="cv-cancelar">Limpar</button>
+          <button class="btn btn-primary" id="cv-salvar">Cadastrar veículo</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
 </main>
+</div>
 
 <!-- MODAL: movimentação de estoque -->
 <dialog id="mov-dialog">
@@ -362,7 +889,7 @@
   </form>
 </dialog>
 
-<div id="toast" role="status"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script type="module" src="js/main.js"></script>
 </body>

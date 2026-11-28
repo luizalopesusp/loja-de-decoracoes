@@ -3,23 +3,44 @@
     python backend/app.py           → http://localhost:8000
 
 Rotas ficam em backend/rotas/ (um Blueprint por área do sistema).
+Todas as rotas da API exigem login, exceto as listadas em ROTAS_PUBLICAS.
 """
 import psycopg2
-from flask import Flask, jsonify, send_from_directory
+import psycopg2.errors
+from flask import Flask, jsonify, request, send_from_directory, session
 
 import config
 import db
 from erros import ErroAPI
 from rotas import BLUEPRINTS
 
+ROTAS_PUBLICAS = {"/api/saude", "/api/login", "/api/logout", "/api/sessao"}
+
+# restrição violada (nome gerado pelo PostgreSQL) → mensagem para o usuário
+MENSAGENS_RESTRICAO = {
+    "veiculo_placa_key": "Já existe um veículo com esta placa.",
+    "funcionario_login_key": "Este login já está em uso por outro funcionário.",
+    "fornecedor_cnpj_key": "Já existe um fornecedor com este CNPJ.",
+    "item_venda_pkey": "O mesmo produto aparece duas vezes na venda.",
+    "produto_check": "A quantidade máxima não pode ser menor que a mínima.",
+}
+
 
 def criar_app() -> Flask:
     app = Flask(__name__, static_folder=None)
     app.json.ensure_ascii = False
     app.json.sort_keys = False
+    app.secret_key = config.SECRET_KEY
+    app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 
     for bp in BLUEPRINTS:
         app.register_blueprint(bp, url_prefix="/api")
+
+    # ── login obrigatório na API ──
+    @app.before_request
+    def exigir_login():
+        if request.path.startswith("/api/") and request.path not in ROTAS_PUBLICAS and "usuario" not in session:
+            return jsonify(erro="Sua sessão expirou. Entre novamente."), 401
 
     # ── saúde: o frontend usa para decidir entre servidor e mock ──
     @app.get("/api/saude")
@@ -39,7 +60,8 @@ def criar_app() -> Flask:
 
     @app.errorhandler(psycopg2.IntegrityError)
     def violacao(e):
-        return jsonify(erro=f"Dados inválidos: {e.diag.message_primary}"), 400
+        msg = MENSAGENS_RESTRICAO.get(e.diag.constraint_name) or f"Dados inválidos: {e.diag.message_primary}"
+        return jsonify(erro=msg), 409 if isinstance(e, psycopg2.errors.UniqueViolation) else 400
 
     @app.errorhandler(404)
     def nao_encontrado(e):

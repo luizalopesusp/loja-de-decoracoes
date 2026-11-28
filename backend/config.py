@@ -4,6 +4,7 @@ Os valores podem ficar no arquivo backend/.env (copie de .env.example);
 variáveis já definidas no terminal têm prioridade sobre o arquivo.
 """
 import os
+import secrets
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent      # raiz do projeto
@@ -29,6 +30,10 @@ _carregar_env(Path(__file__).resolve().parent / ".env")
 HOST = os.getenv("HOST", "127.0.0.1")
 PORT = int(os.getenv("PORT", "8000"))
 DEBUG = os.getenv("DEBUG", "1") == "1"
+
+# Assina o cookie de sessão (login). Sem SECRET_KEY no .env, uma chave aleatória é
+# gerada a cada vez que o servidor sobe — e todos precisam entrar de novo.
+SECRET_KEY = os.getenv("SECRET_KEY") or secrets.token_hex(32)
 
 # Banco de dados (parâmetros repassados ao psycopg2.connect)
 DB = {

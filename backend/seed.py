@@ -3,9 +3,18 @@ vendas geradas com semente fixa (resultado reprodutível). Chamado por init_db.p
 import random
 from datetime import date, timedelta
 
+from werkzeug.security import generate_password_hash
+
 CATEGORIAS = ["Móveis", "Acabamentos", "Iluminação", "Decoração"]
 
-FORNECEDORES = ["Madeireira Alfa", "Cerâmica Horizonte", "LumiTech", "Casa & Arte", "Tecelagem Sul"]
+# nome, cnpj, telefone, e-mail
+FORNECEDORES = [
+    ("Madeireira Alfa",    "12.345.678/0001-95", "(11) 3456-7890", "vendas@madeireiraalfa.com.br"),
+    ("Cerâmica Horizonte", "23.456.781/0001-29", "(19) 3322-1100", "comercial@ceramicahorizonte.com.br"),
+    ("LumiTech",           "34.567.891/0001-84", "(11) 4002-8922", "pedidos@lumitech.com.br"),
+    ("Casa & Arte",        "45.678.912/0001-55", "(11) 2233-4455", "contato@casaearte.com.br"),
+    ("Tecelagem Sul",      "56.789.123/0001-08", "(47) 3333-2020", "vendas@tecelagemsul.com.br"),
+]
 
 # nome, categoria(1..), tipo, unidade, fornecedor(1..), custo, preco, qtd, qtd_min, qtd_max, em_producao, peso*
 # (*peso: só para o gerador de vendas — não vai para o banco)
@@ -34,15 +43,23 @@ PRODUTOS = [
 
 # nome, cargo, equipe, vendedor, funções, peso nas vendas
 FUNCIONARIOS = [
-    ("Carlos Almeida", "Vendedor",  "Loja",      True,  ["visita"],            10),
-    ("Marina Ramos",   "Vendedora", "Campo",     True,  ["visita"],             9),
-    ("João Ferreira",  "Vendedor",  "Loja",      True,  ["visita"],             8),
-    ("Patrícia Silva", "Vendedora", "Online",    True,  [],                     7),
-    ("Lucas Martins",  "Vendedor",  "Campo",     True,  ["visita"],             6),
-    ("Ana Oliveira",   "Vendedora", "Loja",      True,  ["visita"],             5),
-    ("Rafael Costa",   "Motorista", "Logística", False, ["entrega"],            0),
-    ("Beatriz Nunes",  "Montadora", "Logística", False, ["entrega", "visita"],  0),
-    ("Diego Souza",    "Motorista", "Logística", False, ["entrega"],            0),
+    ("Carlos Almeida", "Vendedor",    "Venda",      True,  ["visita"],            10),
+    ("Marina Ramos",   "Vendedora",   "Venda",      True,  ["visita"],             9),
+    ("João Ferreira",  "Vendedor",    "Venda",      True,  ["visita"],             8),
+    ("Patrícia Silva", "Vendedora",   "Venda",      True,  [],                     7),
+    ("Lucas Martins",  "Vendedor",    "Venda",      True,  ["visita"],             6),
+    ("Ana Oliveira",   "Vendedora",   "Venda",      True,  ["visita"],             5),
+    ("Rafael Costa",   "Motorista",   "Instalação", False, ["entrega"],            0),
+    ("Beatriz Nunes",  "Montadora",   "Instalação", False, ["entrega", "visita"],  0),
+    ("Diego Souza",    "Motorista",   "Instalação", False, ["entrega"],            0),
+    ("Helena Castro",  "Gerente",     "Gestão",     False, [],                     0),
+    ("Sônia Pereira",  "Costureira",  "Costura",    False, ["visita"],             0),
+]
+
+# acesso ao sistema: (índice em FUNCIONARIOS, começando em 1), login, senha
+USUARIOS = [
+    (10, "admin",  "admin123"),
+    (1,  "carlos", "carlos123"),
 ]
 
 VEICULOS = [
@@ -67,7 +84,7 @@ def popular(cur, hoje: date = None) -> None:
     rnd = random.Random(20261118)
 
     cur.executemany("INSERT INTO categoria (nome) VALUES (%s)", [(c,) for c in CATEGORIAS])
-    cur.executemany("INSERT INTO fornecedor (nome) VALUES (%s)", [(f,) for f in FORNECEDORES])
+    cur.executemany("INSERT INTO fornecedor (nome, cnpj, telefone, email) VALUES (%s, %s, %s, %s)", FORNECEDORES)
     cur.executemany("""
         INSERT INTO produto (nome, categoria_id, tipo, unidade, fornecedor_id, custo, preco,
                              qtd, qtd_min, qtd_max, em_producao)
@@ -77,6 +94,8 @@ def popular(cur, hoje: date = None) -> None:
                     [f[:4] for f in FUNCIONARIOS])
     cur.executemany("INSERT INTO funcionario_funcao (funcionario_id, funcao) VALUES (%s, %s)",
                     [(i, fn) for i, f in enumerate(FUNCIONARIOS, 1) for fn in f[4]])
+    cur.executemany("UPDATE funcionario SET login = %s, senha_hash = %s WHERE id = %s",
+                    [(login, generate_password_hash(senha), fid) for fid, login, senha in USUARIOS])
     cur.executemany("INSERT INTO veiculo (modelo, placa, capacidade_kg, status) VALUES (%s, %s, %s, %s)", VEICULOS)
 
     # ── vendas ──
@@ -136,7 +155,22 @@ def popular(cur, hoje: date = None) -> None:
             ags.append({"tipo": tipo, "data": dia, "inicio": ini, "fim": fim, "cliente": cliente, "endereco": endereco,
                         "status": status, "funcionario_id": rnd.choice(funcs),
                         "veiculo_id": rnd.choice(veics) if tipo == "entrega" else None})
+
+    # ── visitas concluídas que viraram venda: liga a uma venda do mesmo dia e
+    #    copia o nome do cliente para a venda ──
+    vendas_do_dia = {}
+    for vid, dia, _ in vendas:
+        vendas_do_dia.setdefault(dia, []).append(vid)
+    clientes_venda = []
+    for a in ags:
+        a["venda_id"] = None
+        if a["tipo"] == "visita" and a["status"] == "concluido" and rnd.random() < 0.7 and vendas_do_dia.get(a["data"]):
+            a["venda_id"] = vendas_do_dia[a["data"]].pop(0)
+            clientes_venda.append((a["cliente"], a["venda_id"]))
+
     cur.executemany("""
-        INSERT INTO agendamento (tipo, data, inicio, fim, cliente, endereco, status, funcionario_id, veiculo_id)
-        VALUES (%(tipo)s, %(data)s, %(inicio)s, %(fim)s, %(cliente)s, %(endereco)s, %(status)s, %(funcionario_id)s, %(veiculo_id)s)
+        INSERT INTO agendamento (tipo, data, inicio, fim, cliente, endereco, status, funcionario_id, veiculo_id, venda_id)
+        VALUES (%(tipo)s, %(data)s, %(inicio)s, %(fim)s, %(cliente)s, %(endereco)s, %(status)s,
+                %(funcionario_id)s, %(veiculo_id)s, %(venda_id)s)
     """, ags)
+    cur.executemany("UPDATE venda SET cliente = %s WHERE id = %s", clientes_venda)

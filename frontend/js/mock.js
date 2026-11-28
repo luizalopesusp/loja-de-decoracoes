@@ -7,6 +7,10 @@
 import { HOJE, addDays, parseISO, periodoAnterior } from './utils.js';
 
 const STATUS_VALIDOS = ['pendente', 'confirmado', 'concluido', 'cancelado'];
+const EQUIPES = ['Venda', 'Costura', 'Instalação', 'Gestão'];
+const PLACA = /^[A-Z]{3}-?\d[A-Z0-9]\d{2}$/;
+const LOGIN = /^[a-z0-9._-]{3,40}$/;
+const CHAVE_SESSAO = 'atelie-mock-usuario';
 
 export const MOCK = (() => {
   // gerador pseudoaleatório com semente fixa → mesmos dados a cada recarga
@@ -20,11 +24,11 @@ export const MOCK = (() => {
   const categorias = ['Móveis', 'Acabamentos', 'Iluminação', 'Decoração'];
 
   const fornecedores = [
-    { id: 1, nome: 'Madeireira Alfa' },
-    { id: 2, nome: 'Cerâmica Horizonte' },
-    { id: 3, nome: 'LumiTech' },
-    { id: 4, nome: 'Casa & Arte' },
-    { id: 5, nome: 'Tecelagem Sul' },
+    { id: 1, nome: 'Madeireira Alfa',    cnpj: '12.345.678/0001-95', telefone: '(11) 3456-7890', email: 'vendas@madeireiraalfa.com.br' },
+    { id: 2, nome: 'Cerâmica Horizonte', cnpj: '23.456.781/0001-29', telefone: '(19) 3322-1100', email: 'comercial@ceramicahorizonte.com.br' },
+    { id: 3, nome: 'LumiTech',           cnpj: '34.567.891/0001-84', telefone: '(11) 4002-8922', email: 'pedidos@lumitech.com.br' },
+    { id: 4, nome: 'Casa & Arte',        cnpj: '45.678.912/0001-55', telefone: '(11) 2233-4455', email: 'contato@casaearte.com.br' },
+    { id: 5, nome: 'Tecelagem Sul',      cnpj: '56.789.123/0001-08', telefone: '(47) 3333-2020', email: 'vendas@tecelagemsul.com.br' },
   ];
 
   // tipo: 'estoque' (pronta-entrega) | 'medida' (produzido sob encomenda)
@@ -54,23 +58,26 @@ export const MOCK = (() => {
   ];
 
   // funcoes: quais tipos de agendamento o funcionário pode atender
+  // login/senha: acesso ao sistema (no mock a senha fica em texto; o backend guarda só o hash)
   const funcionarios = [
-    { id: 1, nome: 'Carlos Almeida', cargo: 'Vendedor',   equipe: 'Loja',      vendedor: true,  funcoes: ['visita'] },
-    { id: 2, nome: 'Marina Ramos',   cargo: 'Vendedora',  equipe: 'Campo',     vendedor: true,  funcoes: ['visita'] },
-    { id: 3, nome: 'João Ferreira',  cargo: 'Vendedor',   equipe: 'Loja',      vendedor: true,  funcoes: ['visita'] },
-    { id: 4, nome: 'Patrícia Silva', cargo: 'Vendedora',  equipe: 'Online',    vendedor: true,  funcoes: [] },
-    { id: 5, nome: 'Lucas Martins',  cargo: 'Vendedor',   equipe: 'Campo',     vendedor: true,  funcoes: ['visita'] },
-    { id: 6, nome: 'Ana Oliveira',   cargo: 'Vendedora',  equipe: 'Loja',      vendedor: true,  funcoes: ['visita'] },
-    { id: 7, nome: 'Rafael Costa',   cargo: 'Motorista',  equipe: 'Logística', vendedor: false, funcoes: ['entrega'] },
-    { id: 8, nome: 'Beatriz Nunes',  cargo: 'Montadora',  equipe: 'Logística', vendedor: false, funcoes: ['entrega', 'visita'] },
-    { id: 9, nome: 'Diego Souza',    cargo: 'Motorista',  equipe: 'Logística', vendedor: false, funcoes: ['entrega'] },
+    { id: 1, nome: 'Carlos Almeida', cargo: 'Vendedor',   equipe: 'Venda',     vendedor: true,  funcoes: ['visita'], login: 'carlos', senha: 'carlos123' },
+    { id: 2, nome: 'Marina Ramos',   cargo: 'Vendedora',  equipe: 'Venda',     vendedor: true,  funcoes: ['visita'] },
+    { id: 3, nome: 'João Ferreira',  cargo: 'Vendedor',   equipe: 'Venda',     vendedor: true,  funcoes: ['visita'] },
+    { id: 4, nome: 'Patrícia Silva', cargo: 'Vendedora',  equipe: 'Venda',     vendedor: true,  funcoes: [] },
+    { id: 5, nome: 'Lucas Martins',  cargo: 'Vendedor',   equipe: 'Venda',     vendedor: true,  funcoes: ['visita'] },
+    { id: 6, nome: 'Ana Oliveira',   cargo: 'Vendedora',  equipe: 'Venda',     vendedor: true,  funcoes: ['visita'] },
+    { id: 7, nome: 'Rafael Costa',   cargo: 'Motorista',  equipe: 'Instalação', vendedor: false, funcoes: ['entrega'] },
+    { id: 8, nome: 'Beatriz Nunes',  cargo: 'Montadora',  equipe: 'Instalação', vendedor: false, funcoes: ['entrega', 'visita'] },
+    { id: 9, nome: 'Diego Souza',    cargo: 'Motorista',  equipe: 'Instalação', vendedor: false, funcoes: ['entrega'] },
+    { id: 10, nome: 'Helena Castro', cargo: 'Gerente',    equipe: 'Gestão', vendedor: false, funcoes: [], login: 'admin', senha: 'admin123' },
+    { id: 11, nome: 'Sônia Pereira', cargo: 'Costureira', equipe: 'Costura', vendedor: false, funcoes: ['visita'] },
   ];
 
   const veiculos = [
-    { id: 1, modelo: 'Fiorino',  placa: 'ABC-1D23', capacidade: '650 kg',  status: 'ativo' },
-    { id: 2, modelo: 'Sprinter', placa: 'DEF-4G56', capacidade: '1.500 kg', status: 'ativo' },
-    { id: 3, modelo: 'Fiorino',  placa: 'GHI-7J89', capacidade: '650 kg',  status: 'manutencao' },
-    { id: 4, modelo: 'HR',       placa: 'KLM-0N12', capacidade: '1.800 kg', status: 'ativo' },
+    { id: 1, modelo: 'Fiorino',  placa: 'ABC-1D23', capacidade_kg: 650,  status: 'ativo' },
+    { id: 2, modelo: 'Sprinter', placa: 'DEF-4G56', capacidade_kg: 1500, status: 'ativo' },
+    { id: 3, modelo: 'Fiorino',  placa: 'GHI-7J89', capacidade_kg: 650,  status: 'manutencao' },
+    { id: 4, modelo: 'HR',       placa: 'KLM-0N12', capacidade_kg: 1800, status: 'ativo' },
   ];
 
   // vendas (cabeçalho) + itens — custo/preço gravados no momento da venda
@@ -93,7 +100,7 @@ export const MOCK = (() => {
         const desconto = rnd() < 0.2 ? 0.95 : 1;
         itens.push({ produto_id: p.id, qtd, preco_unit: Math.round(p.preco * desconto), custo_unit: p.custo });
       }
-      vendas.push({ id: vendaId++, data, vendedor_id: pickW(vendedores, 'peso').id, itens });
+      vendas.push({ id: vendaId++, data, vendedor_id: pickW(vendedores, 'peso').id, cliente: null, itens });
     }
   }
 
@@ -131,8 +138,18 @@ export const MOCK = (() => {
       const [cliente, endereco] = pick(clientes);
       const status = i < 0 ? (rnd() < 0.9 ? 'concluido' : 'cancelado') : i <= 2 ? 'confirmado' : rnd() < 0.5 ? 'confirmado' : 'pendente';
       agendamentos.push({ id: agId++, tipo, data, inicio, fim, cliente, endereco, obs: '', status,
-        funcionario_id: pick(f).id, veiculo_id: tipo === 'entrega' ? pick(v).id : null });
+        funcionario_id: pick(f).id, veiculo_id: tipo === 'entrega' ? pick(v).id : null, venda_id: null });
     }
+  }
+  // visitas concluídas que viraram venda (liga a uma venda do mesmo dia)
+  const usadas = new Set();
+  for (const a of agendamentos) {
+    if (a.tipo !== 'visita' || a.status !== 'concluido' || rnd() >= 0.7) continue;
+    const v = vendas.find(x => x.data === a.data && !usadas.has(x.id));
+    if (!v) continue;
+    usadas.add(v.id);
+    a.venda_id = v.id;
+    v.cliente = a.cliente;
   }
 
   // ── auxiliares de consulta ──
@@ -141,6 +158,40 @@ export const MOCK = (() => {
   const funcById = Object.fromEntries(funcionarios.map(f => [f.id, f]));
   const veicById = Object.fromEntries(veiculos.map(v => [v.id, v]));
   const veicNome = v => `${v.modelo} · ${v.placa}`;
+  const fmtKg = kg => kg.toLocaleString('pt-BR') + ' kg';
+  const veiculoView = v => ({ ...v, capacidade: fmtKg(v.capacidade_kg) });
+  // nunca devolve a senha para a tela
+  const funcionarioView = f => ({ id: f.id, nome: f.nome, cargo: f.cargo, equipe: f.equipe, vendedor: f.vendedor,
+    login: f.login || null, tem_acesso: !!f.login, funcoes: [...f.funcoes].sort() });
+  const usuarioView = f => ({ id: f.id, nome: f.nome, cargo: f.cargo, login: f.login, vendedor: f.vendedor });
+  const vendaView = v => ({
+    id: v.id, data: v.data, cliente: v.cliente, vendedor_id: v.vendedor_id, vendedor: funcById[v.vendedor_id].nome,
+    total: v.itens.reduce((s, i) => s + i.qtd * i.preco_unit, 0),
+    itens: v.itens.map(i => ({ produto: prodById[i.produto_id].nome, qtd: i.qtd, unidade: prodById[i.produto_id].unidade, preco_unit: i.preco_unit }))
+                  .sort((a, b) => a.produto.localeCompare(b.produto)),
+    visitas: agendamentos.filter(a => a.venda_id === v.id).sort((a, b) => a.data.localeCompare(b.data))
+                  .map(a => ({ id: a.id, data: a.data, funcionario: funcById[a.funcionario_id].nome })),
+  });
+  const lerSessao = () => { try { return JSON.parse(sessionStorage.getItem(CHAVE_SESSAO)); } catch { return null; } };
+  const gravarSessao = u => { try { u ? sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(u)) : sessionStorage.removeItem(CHAVE_SESSAO); } catch { /* sem storage */ } };
+  let usuarioLogado = lerSessao();
+  const texto = (b, campo, rotulo, max, obrigatorio = true) => {
+    const v = typeof b[campo] === 'string' ? b[campo].trim() : '';
+    if (!v && obrigatorio) throw erro(400, `Preencha o campo ${rotulo}.`);
+    if (v.length > max) throw erro(400, `O campo ${rotulo} aceita no máximo ${max} caracteres.`);
+    return v || null;
+  };
+  const inteiro = (b, campo, rotulo, min = 0) => {
+    const v = b[campo];
+    if (!Number.isInteger(v)) throw erro(400, `${rotulo}: informe um número inteiro.`);
+    if (v < min) throw erro(400, `${rotulo}: o valor mínimo é ${min}.`);
+    return v;
+  };
+  const numero = (b, campo, rotulo) => {
+    const v = b[campo];
+    if (typeof v !== 'number' || !isFinite(v) || v < 0) throw erro(400, `${rotulo}: informe um número válido.`);
+    return Math.round(v * 100) / 100;
+  };
 
   // equivalente a: SELECT ... FROM venda JOIN item_venda JOIN produto WHERE data BETWEEN ...
   function linhas(q) {
@@ -186,12 +237,75 @@ export const MOCK = (() => {
       }),
       veiculos: veiculos.map(v => {
         const c = v.status === 'ativo' && ocupado('veiculo_id', v.id);
-        return { id: v.id, nome: veicNome(v), detalhe: `Capacidade ${v.capacidade}`, status: v.status,
+        return { id: v.id, nome: veicNome(v), detalhe: `Capacidade ${fmtKg(v.capacidade_kg)}`, status: v.status,
                  disponivel: v.status === 'ativo' && !c,
                  motivo: v.status !== 'ativo' ? 'em manutenção' : c ? `${c.tipo} ${c.inicio}–${c.fim}` : '' };
       }),
     };
   }
+  function lerFuncionario(b, atual = null) {
+    const d = { nome: texto(b, 'nome', 'Nome', 120), cargo: texto(b, 'cargo', 'Cargo', 60), equipe: b.equipe, vendedor: !!b.vendedor };
+    if (!EQUIPES.includes(d.equipe)) throw erro(400, 'Equipe inválida.');
+    const funcoes = Array.isArray(b.funcoes) ? b.funcoes : [];
+    if (funcoes.some(f => !['visita', 'entrega'].includes(f))) throw erro(400, 'Funções inválidas.');
+    d.funcoes = [...new Set(funcoes)].sort();
+    const login = (texto(b, 'login', 'Login', 40, false) || '').toLowerCase() || null;
+    const senha = b.senha || '';
+    if (login && !LOGIN.test(login)) throw erro(400, 'Login: use de 3 a 40 letras minúsculas, números, ponto, hífen ou sublinhado.');
+    if (senha && senha.length < 6) throw erro(400, 'A senha precisa ter pelo menos 6 caracteres.');
+    if (login && !senha && !atual?.senha) throw erro(400, 'Defina uma senha para o novo acesso.');
+    if (login && funcionarios.some(f => f.login === login && f.id !== atual?.id)) throw erro(409, 'Este login já está em uso por outro funcionário.');
+    d.login = login;
+    d.senha = !login ? null : senha || atual.senha;
+    return d;
+  }
+
+  function lerVeiculo(b, id = null) {
+    let placa = (texto(b, 'placa', 'Placa', 10) || '').toUpperCase().replace(/\s/g, '');
+    if (!PLACA.test(placa)) throw erro(400, 'Placa inválida. Use o formato ABC-1234 ou ABC1D23.');
+    if (!placa.includes('-')) placa = placa.slice(0, 3) + '-' + placa.slice(3);
+    if (veiculos.some(v => v.placa === placa && v.id !== id)) throw erro(409, 'Já existe um veículo com esta placa.');
+    const status = b.status;
+    if (!['ativo', 'manutencao'].includes(status)) throw erro(400, 'Status inválido.');
+    return { modelo: texto(b, 'modelo', 'Modelo', 60), placa, capacidade_kg: inteiro(b, 'capacidade_kg', 'Capacidade (kg)', 1), status };
+  }
+
+  const fornecedorView = f => ({ ...f, produtos: produtos.filter(p => p.fornecedor_id === f.id).length });
+  function cnpjValido(d) {
+    if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false;
+    const n = [...d].map(Number);
+    const dv = tam => {
+      const pesos = tam === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+      const r = pesos.reduce((s, p, i) => s + p * n[i], 0) % 11;
+      return r < 2 ? 0 : 11 - r;
+    };
+    return dv(12) === n[12] && dv(13) === n[13];
+  }
+  function lerFornecedor(b, id = null) {
+    const d = { nome: texto(b, 'nome', 'Nome', 120), telefone: texto(b, 'telefone', 'Telefone', 20, false),
+                email: (texto(b, 'email', 'E-mail', 120, false) || '').toLowerCase() || null };
+    const c = String(b.cnpj || '').replace(/\D/g, '');
+    if (c && !cnpjValido(c)) throw erro(400, 'CNPJ inválido. Confira os 14 dígitos.');
+    d.cnpj = c ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : null;
+    if (d.cnpj && fornecedores.some(f => f.cnpj === d.cnpj && f.id !== id)) throw erro(409, 'Já existe um fornecedor com este CNPJ.');
+    if (d.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) throw erro(400, 'E-mail inválido.');
+    return d;
+  }
+
+  function lerProduto(b) {
+    const d = {
+      nome: texto(b, 'nome', 'Nome', 120), unidade: texto(b, 'unidade', 'Unidade', 10),
+      custo: numero(b, 'custo', 'Custo'), preco: numero(b, 'preco', 'Preço de venda'),
+      qtd_min: inteiro(b, 'qtd_min', 'Estoque mínimo'), qtd_max: inteiro(b, 'qtd_max', 'Estoque máximo'),
+      tipo: b.tipo, categoria: b.categoria, fornecedor_id: b.fornecedor_id,
+    };
+    if (!['estoque', 'medida'].includes(d.tipo)) throw erro(400, 'Tipo inválido.');
+    if (d.qtd_max < d.qtd_min) throw erro(400, 'O estoque máximo não pode ser menor que o mínimo.');
+    if (!categorias.includes(d.categoria)) throw erro(400, 'Categoria inválida.');
+    if (!fornById[d.fornecedor_id]) throw erro(400, 'Fornecedor inválido.');
+    return d;
+  }
+
   const agendamentoView = a => ({ ...a, funcionario: funcById[a.funcionario_id].nome, veiculo: a.veiculo_id ? veicNome(veicById[a.veiculo_id]) : null });
 
   // ── rotas (espelham o contrato descrito no topo do arquivo) ──
@@ -213,6 +327,8 @@ export const MOCK = (() => {
       exigePeriodo(q);
       const top = Math.max(1, Number(q.top) || 5);
       const grupos = agruparPorProduto(linhas(q));
+      const ant = Object.fromEntries(agruparPorProduto(linhas({ ...q, ...periodoAnterior(q.de, q.ate) })).map(g => [g.produto_id, g.qtd]));
+      grupos.forEach(g => g.qtd_anterior = ant[g.produto_id] || 0);
       return {
         categorias: categorias.filter(c => !q.categoria || c === q.categoria).map(c => ({
           categoria: c,
@@ -245,10 +361,13 @@ export const MOCK = (() => {
 
     'GET /vendedores/desempenho': q => {
       exigePeriodo(q);
-      const r = vendedores.filter(v => !q.equipe || v.equipe === q.equipe)
-        .map(v => ({ id: v.id, nome: v.nome, equipe: v.equipe, num_vendas: 0, total: 0 }));
+      const r = funcionarios.filter(v => v.vendedor && (!q.equipe || v.equipe === q.equipe))
+        .map(v => ({ id: v.id, nome: v.nome, equipe: v.equipe, num_vendas: 0, total: 0, total_anterior: 0 }));
       const byId = Object.fromEntries(r.map(x => [x.id, x]));
+      const ant = periodoAnterior(q.de, q.ate);
       for (const v of vendas) {
+        if (v.data >= ant.de && v.data <= ant.ate && byId[v.vendedor_id])
+          byId[v.vendedor_id].total_anterior += v.itens.reduce((s, i) => s + i.qtd * i.preco_unit, 0);
         if (v.data < q.de || v.data > q.ate || !byId[v.vendedor_id]) continue;
         byId[v.vendedor_id].num_vendas++;
         byId[v.vendedor_id].total += v.itens.reduce((s, i) => s + i.qtd * i.preco_unit, 0);
@@ -306,8 +425,6 @@ export const MOCK = (() => {
       return { movimentacao: m, produto: { ...p, nivel: nivel(p) } };
     },
 
-    'GET /funcionarios': () => ({ funcionarios }),
-    'GET /veiculos': () => ({ veiculos }),
 
     'GET /agendamentos': q => ({
       agendamentos: agendamentos.filter(a => (!q.de || a.data >= q.de) && (!q.ate || a.data <= q.ate))
@@ -345,6 +462,141 @@ export const MOCK = (() => {
       if (!STATUS_VALIDOS.includes(b.status)) throw erro(400, 'Status inválido.');
       a.status = b.status;
       return { agendamento: agendamentoView(a) };
+    },
+
+    // ── login ──
+    'GET /sessao': () => ({ usuario: usuarioLogado }),
+    'POST /login': (q, b) => {
+      const login = String(b.login || '').trim().toLowerCase();
+      if (!login || !b.senha) throw erro(400, 'Informe usuário e senha.');
+      const f = funcionarios.find(x => x.login === login);
+      if (!f || f.senha !== b.senha) throw erro(401, 'Usuário ou senha incorretos.');
+      usuarioLogado = usuarioView(f);
+      gravarSessao(usuarioLogado);
+      return { usuario: usuarioLogado };
+    },
+    'POST /logout': () => { usuarioLogado = null; gravarSessao(null); return { ok: true }; },
+
+    // ── cadastros: funcionários ──
+    'GET /funcionarios': () => ({ funcionarios: funcionarios.map(funcionarioView).sort((a, b) => a.nome.localeCompare(b.nome)) }),
+    'POST /funcionarios': (q, b) => {
+      const d = lerFuncionario(b);
+      const f = { id: Math.max(...funcionarios.map(x => x.id)) + 1, ...d };
+      funcionarios.push(f);
+      funcById[f.id] = f;
+      return { funcionario: funcionarioView(f) };
+    },
+    'PUT /funcionarios/:id': (q, b, params) => {
+      const f = funcById[Number(params.id)];
+      if (!f) throw erro(404, 'Funcionário não encontrado.');
+      const d = lerFuncionario(b, f);
+      if (f.id === usuarioLogado?.id && !d.login) throw erro(400, 'Você não pode remover o seu próprio acesso ao sistema.');
+      Object.assign(f, d);
+      if (f.id === usuarioLogado?.id) { usuarioLogado = usuarioView(f); gravarSessao(usuarioLogado); }
+      return { funcionario: funcionarioView(f) };
+    },
+
+    // ── cadastros: veículos ──
+    'GET /veiculos': () => ({ veiculos: veiculos.map(veiculoView).sort((a, b) => a.modelo.localeCompare(b.modelo) || a.placa.localeCompare(b.placa)) }),
+    'POST /veiculos': (q, b) => {
+      const d = lerVeiculo(b);
+      const v = { id: Math.max(...veiculos.map(x => x.id)) + 1, ...d };
+      veiculos.push(v);
+      veicById[v.id] = v;
+      return { veiculo: veiculoView(v) };
+    },
+    'PUT /veiculos/:id': (q, b, params) => {
+      const v = veicById[Number(params.id)];
+      if (!v) throw erro(404, 'Veículo não encontrado.');
+      Object.assign(v, lerVeiculo(b, v.id));
+      return { veiculo: veiculoView(v) };
+    },
+
+    // ── cadastros: produtos ──
+    'GET /fornecedores': () => ({
+      fornecedores: fornecedores.map(fornecedorView).sort((a, b) => a.nome.localeCompare(b.nome)),
+    }),
+    'POST /fornecedores': (q, b) => {
+      const f = { id: Math.max(...fornecedores.map(x => x.id)) + 1, ...lerFornecedor(b) };
+      fornecedores.push(f);
+      fornById[f.id] = f;
+      return { fornecedor: fornecedorView(f) };
+    },
+    'PUT /fornecedores/:id': (q, b, params) => {
+      const f = fornById[Number(params.id)];
+      if (!f) throw erro(404, 'Fornecedor não encontrado.');
+      Object.assign(f, lerFornecedor(b, f.id));
+      return { fornecedor: fornecedorView(f) };
+    },
+    'POST /produtos': (q, b) => {
+      const qtd = inteiro(b, 'qtd', 'Quantidade inicial');
+      const p = { id: Math.max(...produtos.map(x => x.id)) + 1, ...lerProduto(b), qtd, em_producao: 0, peso: 0 };
+      produtos.push(p);
+      prodById[p.id] = p;
+      if (qtd > 0) movimentacoes.push({ id: movId++, data: HOJE, produto_id: p.id, tipo: 'entrada', qtd, motivo: 'Estoque inicial (cadastro)', saldo: qtd });
+      return { produto: { ...p, fornecedor: fornById[p.fornecedor_id].nome, nivel: nivel(p) } };
+    },
+    'PUT /produtos/:id': (q, b, params) => {
+      const p = prodById[Number(params.id)];
+      if (!p) throw erro(404, 'Produto não encontrado.');
+      const d = lerProduto(b);
+      if (d.tipo !== p.tipo && p.em_producao > 0) throw erro(409, 'Há peças em produção: conclua a produção antes de mudar o tipo.');
+      Object.assign(p, d);
+      return { produto: { ...p, fornecedor: fornById[p.fornecedor_id].nome, nivel: nivel(p) } };
+    },
+
+    // ── registrar venda ──
+    'GET /vendas': q => ({
+      vendas: vendas.slice().sort((a, b) => b.data.localeCompare(a.data) || b.id - a.id)
+        .slice(0, Math.min(100, Number(q.limite) || 15)).map(vendaView),
+    }),
+    'GET /visitas/sem-venda': q => {
+      const ate = q.ate || HOJE, de = addDays(ate, -90);
+      return {
+        visitas: agendamentos
+          .filter(a => a.tipo === 'visita' && a.venda_id == null && a.status !== 'cancelado' && a.data >= de && a.data <= ate)
+          .sort((a, b) => (b.data + b.inicio).localeCompare(a.data + a.inicio))
+          .map(a => ({ id: a.id, data: a.data, inicio: a.inicio, fim: a.fim, cliente: a.cliente, endereco: a.endereco,
+                       status: a.status, funcionario: funcById[a.funcionario_id].nome })),
+      };
+    },
+    'POST /vendas': (q, b) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(b.data || '')) throw erro(400, 'Data da venda: use o formato AAAA-MM-DD.');
+      if (b.data > HOJE) throw erro(400, 'A data da venda não pode estar no futuro.');
+      const vend = funcById[b.vendedor_id];
+      if (!vend || !vend.vendedor) throw erro(400, 'Selecione um vendedor válido.');
+      const itens = Array.isArray(b.itens) ? b.itens : [];
+      if (!itens.length) throw erro(400, 'Adicione pelo menos um produto à venda.');
+      const vistos = new Set();
+      for (const it of itens) {
+        const p = prodById[it.produto_id];
+        if (!p || vistos.has(it.produto_id)) throw erro(400, 'Lista de produtos inválida (produto repetido ou sem código).');
+        vistos.add(it.produto_id);
+        if (!Number.isInteger(it.qtd) || it.qtd <= 0) throw erro(400, 'Cada produto precisa de uma quantidade inteira maior que zero.');
+        if (typeof it.preco_unit !== 'number' || !(it.preco_unit >= 0)) throw erro(400, 'Preço unitário inválido.');
+        if (p.tipo === 'estoque' && it.qtd > p.qtd) throw erro(409, `Saldo insuficiente de ${p.nome} (disponível: ${p.qtd} ${p.unidade})`);
+      }
+      const ids = [...new Set(b.visitas || [])];
+      const visitas = ids.map(id => agendamentos.find(a => a.id === id));
+      for (const a of visitas) {
+        if (!a) throw erro(404, 'Alguma das visitas selecionadas não existe mais.');
+        if (a.tipo !== 'visita' || a.status === 'cancelado') throw erro(400, `O agendamento #${a.id} não é uma visita válida.`);
+        if (a.venda_id != null) throw erro(409, `A visita de ${a.cliente} já está ligada à venda #${a.venda_id}.`);
+        if (a.data > b.data) throw erro(400, `A visita de ${a.cliente} é posterior à data da venda.`);
+      }
+      const cliente = (typeof b.cliente === 'string' && b.cliente.trim()) || visitas.sort((x, y) => x.id - y.id)[0]?.cliente || null;
+      const v = { id: Math.max(...vendas.map(x => x.id)) + 1, data: b.data, vendedor_id: vend.id, cliente, itens: [] };
+      const motivo = `Venda #${v.id}` + (cliente ? ` · ${cliente}` : '');
+      for (const it of itens) {
+        const p = prodById[it.produto_id];
+        v.itens.push({ produto_id: p.id, qtd: it.qtd, preco_unit: Math.round(it.preco_unit * 100) / 100, custo_unit: p.custo });
+        if (p.tipo === 'estoque') p.qtd -= it.qtd; else p.em_producao += it.qtd;
+        movimentacoes.push({ id: movId++, data: HOJE, produto_id: p.id, tipo: p.tipo === 'estoque' ? 'saida' : 'producao_inicio',
+                             qtd: it.qtd, motivo, saldo: p.tipo === 'estoque' ? p.qtd : p.em_producao });
+      }
+      vendas.push(v);
+      visitas.forEach(a => { a.venda_id = v.id; a.status = 'concluido'; });
+      return { venda: vendaView(v) };
     },
   };
 
