@@ -2,7 +2,6 @@
 
 BEGIN;
 
-
 DROP VIEW IF EXISTS vw_estoque;
 
 DROP TABLE IF EXISTS
@@ -18,7 +17,6 @@ DROP TABLE IF EXISTS
     escala_horaria,
     funcionario,
     fornecedor
-
 CASCADE;
 
 CREATE TABLE fornecedor (
@@ -37,6 +35,7 @@ CREATE TABLE funcionario (
     cnh VARCHAR(20) UNIQUE,
     login VARCHAR(100) UNIQUE,
     senha_hash VARCHAR(255),
+    
     CONSTRAINT chk_funcionario_credenciais
         CHECK ((login IS NULL) = (senha_hash IS NULL)),
     CONSTRAINT chk_funcionario_cpf
@@ -47,7 +46,8 @@ CREATE TABLE funcionario (
         CHECK (funcao IN ('Vendedor', 'Costureiro', 'Instalador', 'Gestor'))
 );
 
- CREATE TABLE escala_horaria (
+
+CREATE TABLE escala_horaria (
     cpf_funcionario VARCHAR(11) NOT NULL REFERENCES funcionario(cpf),
     dia_semana SMALLINT NOT NULL CHECK (dia_semana BETWEEN 1 AND 7),
     hora_inicio TIME NOT NULL,
@@ -69,7 +69,10 @@ CREATE TABLE produto (
     id_produto INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     nome VARCHAR(150) NOT NULL,
     tipo VARCHAR(20) NOT NULL,
+    categoria VARCHAR(60) NOT NULL,
     cnpj_fornecedor VARCHAR(14) NOT NULL,
+    CONSTRAINT chk_produto_categoria
+        CHECK (categoria IN ('Móveis', 'Acabamentos', 'Iluminação', 'Decoração')),
     CONSTRAINT chk_produto_tipo
         CHECK (tipo IN ('Sob medida', 'Pronta-entrega')),
     CONSTRAINT fk_produto_fornecedor
@@ -220,7 +223,7 @@ CREATE INDEX idx_visita_venda ON visita(id_venda);
 
 
 CREATE VIEW vw_estoque AS
-SELECT p.id_produto, p.nome, p.tipo, p.cnpj_fornecedor,
+SELECT p.id_produto, p.nome, p.tipo, p.categoria, p.cnpj_fornecedor,
        f.nome AS fornecedor,
        CASE WHEN p.tipo = 'Sob medida' THEN 'metro' ELSE 'unidade' END AS unidade,
        COALESCE(sm.preco_por_metro, pe.preco_unitario) AS preco,
