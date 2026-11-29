@@ -6,28 +6,51 @@ from erros import exigir_periodo, opcional, periodo_anterior
 
 bp = Blueprint("financeiro", __name__)
 
-# Itens vendidos no período, já com produto/categoria/fornecedor e os filtros
-# opcionais de tipo e categoria. Usado como CTE `linhas` nas consultas abaixo.
+# No schema novo não existe tabela de categoria: a categoria é o próprio tipo do produto.
+CATEGORIAS = ("Pronta-entrega", "Sob medida")
+
+# Itens vendidos no período, com quantidade, valor e custo já calculados.
+#  - qtd   : metros (sob medida = quantidade × metragem) ou unidades (pronta-entrega)
+#  - valor : qtd × preço pago
+#  - custo : qtd × custo médio de compra do produto (compras até o fim do período)
+# Usado como CTE `linhas` nas consultas abaixo.
 LINHAS = """
-    SELECT v.id AS venda_id, v.vendedor_id, i.qtd, i.preco_unit, i.custo_unit,
-           p.id AS produto_id, p.nome, p.tipo, p.unidade,
-           c.nome AS categoria, f.nome AS fornecedor
+    SELECT v.id_venda AS venda_id, v.cpf_vendedor,
+           p.id_produto AS produto_id, p.nome,
+           CASE WHEN p.tipo = 'Sob medida' THEN 'medida' ELSE 'estoque' END AS tipo,
+           p.tipo AS categoria,
+           CASE WHEN p.tipo = 'Sob medida' THEN 'metro' ELSE 'unidade' END AS unidade,
+           f.nome AS fornecedor,
+           m.qtd,
+           m.qtd * i.preco_unitario_pago AS valor,
+           m.qtd * COALESCE(c.custo_unit, 0) AS custo
     FROM venda v
-    JOIN item_venda i ON i.venda_id = v.id
-    JOIN produto    p ON p.id = i.produto_id
-    JOIN categoria  c ON c.id = p.categoria_id
-    JOIN fornecedor f ON f.id = p.fornecedor_id
-    WHERE v.data BETWEEN %(de)s AND %(ate)s
-      AND (%(tipo)s::text      IS NULL OR p.tipo = %(tipo)s)
-      AND (%(categoria)s::text IS NULL OR c.nome = %(categoria)s)
+    JOIN item_venda i ON i.id_venda = v.id_venda
+    JOIN produto p    ON p.id_produto = i.id_produto
+    JOIN fornecedor f ON f.cnpj = p.cnpj_fornecedor
+    CROSS JOIN LATERAL (
+        SELECT CASE WHEN p.tipo = 'Sob medida'
+                    THEN i.quantidade * COALESCE(i.metragem, 1)
+                    ELSE i.quantidade END AS qtd
+    ) m
+    LEFT JOIN LATERAL (
+        SELECT SUM(cp.valor_total_pago) / NULLIF(SUM(cp.quantidade), 0) AS custo_unit
+        FROM compra cp
+        WHERE cp.id_produto = p.id_produto
+          AND cp.data_transacao <= %(ate)s::date
+    ) c ON TRUE
+    WHERE v.data_transacao >= %(de)s::date
+      AND v.data_transacao <  %(ate)s::date + 1
+      AND (%(tipo)s::text      IS NULL OR (CASE WHEN p.tipo = 'Sob medida' THEN 'medida' ELSE 'estoque' END) = %(tipo)s)
+      AND (%(categoria)s::text IS NULL OR p.tipo = %(categoria)s)
 """
 
 POR_PRODUTO = f"""
     WITH linhas AS ({LINHAS})
     SELECT produto_id, nome, tipo, categoria, unidade, fornecedor,
-           SUM(qtd)              AS qtd,
-           SUM(qtd * preco_unit) AS valor,
-           SUM(qtd * custo_unit) AS custo
+           SUM(qtd)   AS qtd,
+           SUM(valor) AS valor,
+           SUM(custo) AS custo
     FROM linhas
     GROUP BY produto_id, nome, tipo, categoria, unidade, fornecedor
 """
@@ -40,9 +63,10 @@ def _filtros(**extra):
 
 @bp.get("/categorias")
 def categorias():
-    return {"categorias": [r["nome"] for r in consultar("SELECT nome FROM categoria ORDER BY id")]}
+    return {"categorias": list(CATEGORIAS)}
 
 
+# Requisito 1 — volume de vendas no período
 @bp.get("/vendas/volume")
 def volume_vendas():
     resumo_sql = f"""
@@ -51,7 +75,7 @@ def volume_vendas():
                COALESCE(SUM(qtd), 0)                                   AS itens,
                COALESCE(SUM(qtd) FILTER (WHERE tipo = 'estoque'), 0)   AS itens_estoque,
                COALESCE(SUM(qtd) FILTER (WHERE tipo = 'medida'), 0)    AS itens_medida,
-               COALESCE(SUM(qtd * preco_unit), 0)                      AS valor
+               COALESCE(SUM(valor), 0)                                 AS valor
         FROM linhas
     """
     f = _filtros()
@@ -63,6 +87,7 @@ def volume_vendas():
     }
 
 
+# Requisito 1 — os X mais vendidos, por categoria
 @bp.get("/vendas/mais-vendidos")
 def mais_vendidos():
     try:
@@ -75,24 +100,25 @@ def mais_vendidos():
              r AS (SELECT g.*, ROW_NUMBER() OVER (PARTITION BY categoria ORDER BY qtd DESC, valor DESC) AS pos FROM g)
         SELECT * FROM r WHERE pos <= %(top)s ORDER BY pos
     """, f)
-    # quantidade vendida no período anterior (mês anterior), para comparação
+    # quantidade vendida no período anterior, para comparação
     ant = {**f, **periodo_anterior(f["de"], f["ate"])}
     qtd_ant = {r["produto_id"]: r["qtd"] for r in consultar(POR_PRODUTO, ant)}
     for x in ranking:
         x["qtd_anterior"] = qtd_ant.get(x["produto_id"], 0)
-    cats = consultar("SELECT nome FROM categoria WHERE %(categoria)s::text IS NULL OR nome = %(categoria)s ORDER BY id", f)
+    cats = [c for c in CATEGORIAS if f["categoria"] in (None, c)]
     return {"categorias": [
-        {"categoria": c["nome"], "itens": [x for x in ranking if x["categoria"] == c["nome"]]} for c in cats
+        {"categoria": c, "itens": [x for x in ranking if x["categoria"] == c]} for c in cats
     ]}
 
 
+# Requisito 2 — lucro percentual (custo de compra dos fornecedores × preço de venda)
 @bp.get("/financeiro/lucro")
 def lucro():
     f = _filtros()
     total_sql = f"""
         WITH linhas AS ({LINHAS})
-        SELECT COALESCE(SUM(qtd * preco_unit), 0) AS receita,
-               COALESCE(SUM(qtd * custo_unit), 0) AS custo
+        SELECT COALESCE(SUM(valor), 0) AS receita,
+               COALESCE(SUM(custo), 0) AS custo
         FROM linhas
     """
     t = consultar(total_sql, f)[0]
@@ -103,8 +129,8 @@ def lucro():
         WITH g AS ({POR_PRODUTO})
         SELECT nome, tipo, categoria, fornecedor, qtd,
                valor AS receita, custo,
-               valor / qtd                        AS preco_unit,
-               custo / qtd                        AS custo_unit,
+               valor / NULLIF(qtd, 0)             AS preco_unit,
+               custo / NULLIF(qtd, 0)             AS custo_unit,
                (valor - custo) / NULLIF(valor, 0) AS margem,
                (valor - custo) / NULLIF(custo, 0) AS markup
         FROM g
@@ -114,11 +140,11 @@ def lucro():
     por_categoria = consultar(f"""
         WITH linhas AS ({LINHAS})
         SELECT c.nome AS categoria,
-               COALESCE(SUM(l.qtd * l.preco_unit), 0) AS receita,
-               COALESCE(SUM(l.qtd * l.custo_unit), 0) AS custo
-        FROM categoria c
+               COALESCE(SUM(l.valor), 0) AS receita,
+               COALESCE(SUM(l.custo), 0) AS custo
+        FROM (VALUES ('Pronta-entrega'), ('Sob medida')) AS c(nome)
         LEFT JOIN linhas l ON l.categoria = c.nome
-        GROUP BY c.id, c.nome
+        GROUP BY c.nome
     """, f)
     for c in por_categoria:
         c["lucro"] = c["receita"] - c["custo"]
@@ -137,21 +163,21 @@ def lucro():
     }
 
 
+# Requisito 3 — desempenho dos vendedores
 @bp.get("/vendedores/desempenho")
 def vendedores():
-    q = request.args
-    params = {**exigir_periodo(q), "equipe": opcional(q, "equipe")}
+    params = exigir_periodo(request.args)
     sql = """
-        SELECT f.id, f.nome, f.equipe,
-               COUNT(DISTINCT v.id)                    AS num_vendas,
-               COALESCE(SUM(i.qtd * i.preco_unit), 0)  AS total
+        SELECT f.cpf AS id, f.cpf, f.nome_completo AS nome, f.funcao AS equipe,
+               COUNT(v.id_venda)                  AS num_vendas,
+               COALESCE(SUM(v.valor_final), 0)    AS total
         FROM funcionario f
-        LEFT JOIN venda v      ON v.vendedor_id = f.id AND v.data BETWEEN %(de)s AND %(ate)s
-        LEFT JOIN item_venda i ON i.venda_id = v.id
-        WHERE f.vendedor
-          AND (%(equipe)s::text IS NULL OR f.equipe = %(equipe)s)
-        GROUP BY f.id
-        ORDER BY total DESC
+        LEFT JOIN venda v ON v.cpf_vendedor = f.cpf
+                         AND v.data_transacao >= %(de)s::date
+                         AND v.data_transacao <  %(ate)s::date + 1
+        WHERE f.funcao = 'Vendedor'
+        GROUP BY f.cpf, f.nome_completo, f.funcao
+        ORDER BY total DESC, f.cpf
     """
     vendedores_ = consultar(sql, params)
     anterior = {r["id"]: r["total"] for r in consultar(sql, {**params, **periodo_anterior(params["de"], params["ate"])})}

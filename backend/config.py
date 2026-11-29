@@ -10,6 +10,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent      # raiz do projeto
 FRONTEND_DIR = BASE_DIR / "frontend"
 SCHEMA_SQL = BASE_DIR / "database" / "schema.sql"
+SEED_SQL = BASE_DIR / "database" / "seed.sql"
 
 
 def _carregar_env(arquivo: Path) -> None:

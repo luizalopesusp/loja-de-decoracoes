@@ -1,34 +1,68 @@
-"""VENDAS E AGENDA: agenda de visitas/entregas e disponibilidade de funcionários e veículos."""
+"""VENDAS E AGENDA: visitas/entregas, disponibilidade de funcionários e veículos.
+
+Camada de compatibilidade com o frontend:
+  • tipo 'entrega' ↔ 'Entrega'; tipo 'visita' ↔ 'Entrega e instalação'
+  • status: Concluído → concluido, Cancelado → cancelado, Inconcluído → pendente
+  • o condutor (CNH) e o veículo são escolhidos aqui, se o front não escolher
+  • os serviços da venda são recalculados a cada visita criada/alterada
+"""
 from flask import Blueprint, request
 
 from db import consultar, transacao
-from erros import ErroAPI, opcional
+from erros import ErroAPI, cpf_de_id, data_iso, id_da_placa, opcional, placa_do_id
+from rotas.vendas import resolver_cliente
 
 bp = Blueprint("agenda", __name__)
 
-STATUS = ("pendente", "confirmado", "concluido", "cancelado")
+TIPO_BANCO = {"visita": "Entrega e instalação", "entrega": "Entrega"}
+PRECO_HORA = {"Entrega e instalação": 80, "Entrega": 0}     # mesmos valores do seed
+PRECO_KM = 2.0
+DURACAO_PADRAO = 60                                          # minutos, p/ visita sem duração
+STATUS_FRONT = ("pendente", "confirmado", "concluido", "cancelado")
 
-# agendamento + nomes do funcionário e do veículo (formato esperado pelo frontend)
-AGENDAMENTO_VIEW = """
-    SELECT a.*, f.nome AS funcionario,
-           CASE WHEN v.id IS NULL THEN NULL ELSE v.modelo || ' · ' || v.placa END AS veiculo
-    FROM agendamento a
-    JOIN funcionario f  ON f.id = a.funcionario_id
-    LEFT JOIN veiculo v ON v.id = a.veiculo_id
+# fim previsto da visita (início + duração)
+FIM_VISITA = f"(v.data_hora_agendada + COALESCE(v.duracao_minutos, {DURACAO_PADRAO}) * interval '1 minute')"
+
+AGENDAMENTO_VIEW = f"""
+    SELECT v.id_visita AS id,
+           CASE v.tipo WHEN 'Entrega' THEN 'entrega' ELSE 'visita' END AS tipo,
+           v.data_hora_agendada::date AS data,
+           to_char(v.data_hora_agendada, 'HH24:MI') AS inicio,
+           to_char({FIM_VISITA}, 'HH24:MI') AS fim,
+           c.nome_completo AS cliente, v.endereco,
+           f.nome_completo AS funcionario,
+           v.placa_veiculo AS veiculo,
+           CASE v.status WHEN 'Concluído' THEN 'concluido' WHEN 'Cancelado' THEN 'cancelado'
+                         ELSE 'pendente' END AS status,
+           v.id_venda AS venda_id, ''::text AS obs
+    FROM visita v
+    JOIN venda ve      ON ve.id_venda = v.id_venda
+    JOIN cliente c     ON c.cpf = ve.cpf_cliente
+    JOIN funcionario f ON f.cpf = v.cpf_funcionario_designado
 """
 
-# primeiro agendamento ativo que se sobrepõe a [inicio, fim) na data — usado em LATERAL
-CONFLITO = """
-    SELECT a.tipo, a.inicio, a.fim FROM agendamento a
-    WHERE a.{campo} = {alias}.id AND a.data = %(data)s AND a.status <> 'cancelado'
-      AND a.inicio < %(fim)s AND %(inicio)s < a.fim
-      AND (%(ignorar)s::int IS NULL OR a.id <> %(ignorar)s)
-    ORDER BY a.inicio LIMIT 1
-"""
+
+def _minutos(hhmm):
+    try:
+        h, m = hhmm.split(":")
+        return int(h) * 60 + int(m)
+    except (AttributeError, ValueError):
+        raise ErroAPI(400, "Horário inválido (use HH:MM).")
 
 
-def _fmt_kg(kg: int) -> str:
-    return f"{kg:,}".replace(",", ".") + " kg"
+def recalcular_venda(cur, id_venda):
+    """Serviços = soma das visitas não canceladas (duração × preço/hora + km × preço/km)."""
+    cur.execute("""
+        UPDATE venda ve
+           SET valor_total_servicos = s.total,
+               valor_final = ve.valor_total_produtos + s.total
+          FROM (SELECT COALESCE(SUM(ROUND(
+                         COALESCE(v.duracao_minutos, 0) / 60.0 * COALESCE(v.preco_por_hora, 0)
+                         + COALESCE(v.distancia_km, 0) * COALESCE(v.preco_por_km, 0), 2)), 0) AS total
+                  FROM visita v
+                 WHERE v.id_venda = %s AND v.status <> 'Cancelado') s
+         WHERE ve.id_venda = %s
+    """, [id_venda, id_venda])
 
 
 @bp.get("/agendamentos")
@@ -36,49 +70,81 @@ def agendamentos():
     q = request.args
     params = {"de": opcional(q, "de"), "ate": opcional(q, "ate")}
     return {"agendamentos": consultar(AGENDAMENTO_VIEW + """
-        WHERE (%(de)s::date  IS NULL OR a.data >= %(de)s)
-          AND (%(ate)s::date IS NULL OR a.data <= %(ate)s)
-        ORDER BY a.data, a.inicio
+        WHERE (%(de)s::date  IS NULL OR v.data_hora_agendada >= %(de)s::date)
+          AND (%(ate)s::date IS NULL OR v.data_hora_agendada <  %(ate)s::date + 1)
+        ORDER BY v.data_hora_agendada, v.id_visita
     """, params)}
 
 
-def calcular_disponibilidade(cur, tipo, data, inicio, fim, ignorar=None):
-    params = {"tipo": tipo, "data": data, "inicio": inicio, "fim": fim, "ignorar": ignorar}
+def _situacao(cur, data, inicio, fim, ignorar=None):
+    """Situação de cada funcionário e veículo no intervalo. Devolve (funcionarios, veiculos)
+    com campos internos (cpf, cnh, placa, livre); use _publico() antes de enviar ao navegador."""
+    params = {"data": data, "inicio": inicio, "fim": fim, "ignorar": ignorar}
+    conflito = f"""
+        SELECT v.tipo, to_char(v.data_hora_agendada, 'HH24:MI') AS ini, to_char({FIM_VISITA}, 'HH24:MI') AS fim
+        FROM visita v
+        WHERE {{filtro}}
+          AND v.status <> 'Cancelado'
+          AND v.data_hora_agendada < (%(data)s::date + %(fim)s::time)
+          AND (%(data)s::date + %(inicio)s::time) < {FIM_VISITA}
+          AND (%(ignorar)s::int IS NULL OR v.id_visita <> %(ignorar)s)
+        ORDER BY v.data_hora_agendada LIMIT 1
+    """
     cur.execute(f"""
-        SELECT f.id, f.nome, f.cargo, f.cargo || ' · ' || f.equipe AS detalhe,
-               EXISTS (SELECT 1 FROM funcionario_funcao ff
-                       WHERE ff.funcionario_id = f.id AND ff.funcao = %(tipo)s) AS apto,
-               c.tipo AS c_tipo, c.inicio AS c_inicio, c.fim AS c_fim
+        SELECT f.cpf, f.cpf::bigint AS id, f.nome_completo AS nome, f.funcao, f.cnh,
+               EXISTS (SELECT 1 FROM escala_horaria e
+                        WHERE e.cpf_funcionario = f.cpf
+                          AND e.dia_semana = EXTRACT(ISODOW FROM %(data)s::date)
+                          AND e.hora_inicio <= %(inicio)s::time
+                          AND e.hora_fim    >= %(fim)s::time) AS na_escala,
+               c.tipo AS c_tipo, c.ini AS c_ini, c.fim AS c_fim
         FROM funcionario f
-        LEFT JOIN LATERAL ({CONFLITO.format(campo='funcionario_id', alias='f')}) c ON TRUE
-        ORDER BY f.id
+        LEFT JOIN LATERAL ({conflito.format(filtro="(v.cpf_funcionario_designado = f.cpf OR v.cnh_condutor = f.cnh)")}) c ON TRUE
+        ORDER BY f.nome_completo
     """, params)
+    rows = cur.fetchall()
+    motoristas_livres = [r for r in rows if r["cnh"] and r["na_escala"] and r["c_tipo"] is None]
+
     funcs = []
-    for r in cur.fetchall():
-        ocupado = r["apto"] and r["c_tipo"] is not None
+    for r in rows:
+        apto = r["funcao"] in ("Vendedor", "Instalador")
+        ocupado = r["c_tipo"] is not None
+        if not apto:
+            motivo = "não faz atendimentos externos"
+        elif not r["na_escala"]:
+            motivo = "fora da escala neste horário"
+        elif ocupado:
+            motivo = f"{r['c_tipo']} {r['c_ini']}–{r['c_fim']}"
+        elif not r["cnh"] and not motoristas_livres:
+            motivo = "sem CNH e nenhum motorista livre"
+        else:
+            motivo = ""
         funcs.append({
-            "id": r["id"], "nome": r["nome"], "cargo": r["cargo"], "detalhe": r["detalhe"], "apto": r["apto"],
-            "disponivel": r["apto"] and not ocupado,
-            "motivo": f"não realiza {tipo}s" if not r["apto"]
-                      else f"{r['c_tipo']} {r['c_inicio']}–{r['c_fim']}" if ocupado else "",
+            "cpf": r["cpf"], "cnh": r["cnh"], "id": r["id"], "nome": r["nome"], "cargo": r["funcao"],
+            "detalhe": f"{r['funcao']} · {'com CNH' if r['cnh'] else 'sem CNH'}",
+            "apto": apto, "disponivel": motivo == "", "motivo": motivo,
+            "livre": r["na_escala"] and not ocupado,
         })
 
     cur.execute(f"""
-        SELECT v.*, c.tipo AS c_tipo, c.inicio AS c_inicio, c.fim AS c_fim
-        FROM veiculo v
-        LEFT JOIN LATERAL ({CONFLITO.format(campo='veiculo_id', alias='v')}) c ON TRUE
-        ORDER BY v.id
+        SELECT ve.placa, c.tipo AS c_tipo, c.ini AS c_ini, c.fim AS c_fim
+        FROM veiculo ve
+        LEFT JOIN LATERAL ({conflito.format(filtro="v.placa_veiculo = ve.placa")}) c ON TRUE
+        ORDER BY ve.placa
     """, params)
     veics = []
     for r in cur.fetchall():
-        ativo = r["status"] == "ativo"
-        ocupado = ativo and r["c_tipo"] is not None
+        ocupado = r["c_tipo"] is not None
         veics.append({
-            "id": r["id"], "nome": f"{r['modelo']} · {r['placa']}", "detalhe": f"Capacidade {_fmt_kg(r['capacidade_kg'])}",
-            "status": r["status"], "disponivel": ativo and not ocupado,
-            "motivo": "em manutenção" if not ativo else f"{r['c_tipo']} {r['c_inicio']}–{r['c_fim']}" if ocupado else "",
+            "placa": r["placa"], "id": id_da_placa(r["placa"]), "nome": r["placa"], "detalhe": "Carro",
+            "status": "ativo", "disponivel": not ocupado,
+            "motivo": f"{r['c_tipo']} {r['c_ini']}–{r['c_fim']}" if ocupado else "",
         })
-    return {"funcionarios": funcs, "veiculos": veics}
+    return funcs, veics
+
+
+def _publico(lista, campos):
+    return [{k: x[k] for k in campos} for x in lista]
 
 
 @bp.get("/disponibilidade")
@@ -86,8 +152,29 @@ def disponibilidade():
     q = request.args
     if not q.get("data") or not q.get("inicio") or not q.get("fim"):
         raise ErroAPI(400, "Informe data, início e fim.")
+    data_iso(q["data"])
     with transacao() as cur:
-        return calcular_disponibilidade(cur, q.get("tipo"), q["data"], q["inicio"], q["fim"])
+        funcs, veics = _situacao(cur, q["data"], q["inicio"], q["fim"])
+    return {
+        "funcionarios": _publico(funcs, ("id", "nome", "cargo", "detalhe", "apto", "disponivel", "motivo")),
+        "veiculos": _publico(veics, ("id", "nome", "detalhe", "status", "disponivel", "motivo")),
+    }
+
+
+def _venda_alvo(cur, cpf_cliente, venda_id):
+    if venda_id is not None:
+        cur.execute("SELECT id_venda FROM venda WHERE id_venda = %s AND cpf_cliente = %s", [venda_id, cpf_cliente])
+        r = cur.fetchone()
+        if not r:
+            raise ErroAPI(404, "Venda não encontrada para este cliente.")
+        return r["id_venda"]
+    cur.execute("""SELECT id_venda FROM venda WHERE cpf_cliente = %s
+                   ORDER BY data_transacao DESC, id_venda DESC LIMIT 1""", [cpf_cliente])
+    r = cur.fetchone()
+    if not r:
+        raise ErroAPI(409, "Este cliente ainda não tem venda registrada. Toda visita pertence a uma venda: "
+                           "registre a venda antes de agendar.")
+    return r["id_venda"]
 
 
 @bp.post("/agendamentos")
@@ -96,45 +183,97 @@ def agendar():
     for k in ("tipo", "data", "inicio", "fim", "cliente", "endereco", "funcionario_id"):
         if not b.get(k):
             raise ErroAPI(400, f"Campo obrigatório: {k}.")
-    if b["fim"] <= b["inicio"]:
+    if b["tipo"] not in TIPO_BANCO:
+        raise ErroAPI(400, "Tipo inválido.")
+    data_iso(b["data"])
+    duracao = _minutos(b["fim"]) - _minutos(b["inicio"])
+    if duracao <= 0:
         raise ErroAPI(400, "O horário final deve ser depois do inicial.")
-    if b["tipo"] == "entrega" and not b.get("veiculo_id"):
-        raise ErroAPI(400, "Entregas exigem um veículo.")
+    try:
+        cpf_func = cpf_de_id(b["funcionario_id"])
+    except (TypeError, ValueError):
+        raise ErroAPI(400, "Funcionário inválido.")
+    tipo = TIPO_BANCO[b["tipo"]]
 
     with transacao() as cur:
         # trava a agenda do dia para dois pedidos simultâneos não reservarem o mesmo recurso
         cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [b["data"]])
-        d = calcular_disponibilidade(cur, b["tipo"], b["data"], b["inicio"], b["fim"])
-        f = next((x for x in d["funcionarios"] if x["id"] == b["funcionario_id"]), None)
+        cpf_cliente = resolver_cliente(cur, b["cliente"])
+        venda_id = _venda_alvo(cur, cpf_cliente, b.get("venda_id"))
+        funcs, veics = _situacao(cur, b["data"], b["inicio"], b["fim"])
+
+        f = next((x for x in funcs if x["cpf"] == cpf_func), None)
         if not f:
             raise ErroAPI(404, "Funcionário não encontrado.")
         if not f["disponivel"]:
             raise ErroAPI(409, f"{f['nome']} indisponível: {f['motivo']}.")
+
+        # condutor: o próprio funcionário (se tem CNH) ou outro funcionário livre com CNH
+        if b.get("condutor_id") is not None:
+            try:
+                cond = next((x for x in funcs if x["cpf"] == cpf_de_id(b["condutor_id"])), None)
+            except (TypeError, ValueError):
+                cond = None
+        elif f["cnh"]:
+            cond = f
+        else:
+            cond = next((x for x in funcs if x["livre"] and x["cnh"]), None)
+        if not cond or not cond["cnh"] or not cond["livre"]:
+            raise ErroAPI(409, "Nenhum motorista com CNH disponível neste horário.")
+
+        # veículo: o escolhido ou o primeiro livre
         if b.get("veiculo_id"):
-            v = next((x for x in d["veiculos"] if x["id"] == b["veiculo_id"]), None)
+            placa = placa_do_id(b["veiculo_id"])
+            v = next((x for x in veics if x["placa"] == placa), None)
             if not v:
                 raise ErroAPI(404, "Veículo não encontrado.")
             if not v["disponivel"]:
                 raise ErroAPI(409, f"{v['nome']} indisponível: {v['motivo']}.")
+        else:
+            v = next((x for x in veics if x["disponivel"]), None)
+            if not v:
+                raise ErroAPI(409, "Nenhum veículo disponível neste horário.")
 
         cur.execute("""
-            INSERT INTO agendamento (tipo, data, inicio, fim, cliente, endereco, obs, funcionario_id, veiculo_id)
-            VALUES (%(tipo)s, %(data)s, %(inicio)s, %(fim)s, %(cliente)s, %(endereco)s, %(obs)s, %(funcionario_id)s, %(veiculo_id)s)
-            RETURNING id
-        """, {**b, "obs": b.get("obs") or "", "veiculo_id": b.get("veiculo_id") or None})
-        novo_id = cur.fetchone()["id"]
-        cur.execute(AGENDAMENTO_VIEW + " WHERE a.id = %s", [novo_id])
+            INSERT INTO visita (id_venda, tipo, data_hora_agendada, endereco, status,
+                                cpf_funcionario_designado, cnh_condutor, placa_veiculo,
+                                duracao_minutos, preco_por_hora, preco_por_km)
+            VALUES (%s, %s, %s::date + %s::time, %s, 'Inconcluído', %s, %s, %s, %s, %s, %s)
+            RETURNING id_visita
+        """, [venda_id, tipo, b["data"], b["inicio"], b["endereco"].strip(), cpf_func, cond["cnh"],
+              v["placa"], duracao, PRECO_HORA[tipo], PRECO_KM])
+        novo_id = cur.fetchone()["id_visita"]
+        recalcular_venda(cur, venda_id)
+        cur.execute(AGENDAMENTO_VIEW + " WHERE v.id_visita = %s", [novo_id])
         return {"agendamento": cur.fetchone()}, 201
 
 
 @bp.patch("/agendamentos/<int:id>")
 def alterar(id):
     b = request.get_json(silent=True) or {}
-    if b.get("status") not in STATUS:
+    novo = b.get("status")
+    if novo not in STATUS_FRONT:
         raise ErroAPI(400, "Status inválido.")
     with transacao() as cur:
-        cur.execute("UPDATE agendamento SET status = %s WHERE id = %s", [b["status"], id])
-        if cur.rowcount == 0:
+        cur.execute("SELECT id_venda, status FROM visita WHERE id_visita = %s FOR UPDATE", [id])
+        atual = cur.fetchone()
+        if not atual:
             raise ErroAPI(404, "Agendamento não encontrado.")
-        cur.execute(AGENDAMENTO_VIEW + " WHERE a.id = %s", [id])
+        # 'confirmado' não existe no banco: fica como está (em aberto)
+        if novo != "confirmado":
+            status_banco = {"pendente": "Inconcluído", "concluido": "Concluído", "cancelado": "Cancelado"}[novo]
+            if atual["status"] == "Cancelado" and status_banco != "Cancelado":
+                raise ErroAPI(409, "Agendamento cancelado não pode ser reativado: agende novamente.")
+            dist, dur = b.get("distancia_km"), b.get("duracao_minutos")       # opcionais (ao concluir)
+            for x in (dist, dur):
+                if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0):
+                    raise ErroAPI(400, "Distância e duração devem ser números maiores ou iguais a zero.")
+            cur.execute("""
+                UPDATE visita SET status = %s,
+                       distancia_km = COALESCE(%s, distancia_km),
+                       duracao_minutos = COALESCE(%s, duracao_minutos)
+                WHERE id_visita = %s
+            """, [status_banco, dist, int(dur) if dur is not None else None, id])
+            recalcular_venda(cur, atual["id_venda"])
+        cur.execute(AGENDAMENTO_VIEW + " WHERE v.id_visita = %s", [id])
         return {"agendamento": cur.fetchone()}

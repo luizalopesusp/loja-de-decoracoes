@@ -1,4 +1,7 @@
-"""LOGIN: entrar, sair e consultar quem está logado (cookie de sessão do Flask)."""
+"""LOGIN: entrar, sair e consultar quem está logado (cookie de sessão do Flask).
+
+O acesso é do próprio funcionário: colunas `login` e `senha_hash` da tabela funcionario.
+"""
 from flask import Blueprint, request, session
 from werkzeug.security import check_password_hash
 
@@ -9,8 +12,16 @@ bp = Blueprint("auth", __name__)
 
 
 def _publico(f):
-    """Dados do usuário que podem ir para o navegador (nunca o hash da senha)."""
-    return {"id": f["id"], "nome": f["nome"], "cargo": f["cargo"], "login": f["login"], "vendedor": f["vendedor"]}
+    return {
+        "cpf": f["cpf"],
+        "id": int(f["cpf"]),
+        "nome": f["nome_completo"],
+        "nome_completo": f["nome_completo"],
+        "cargo": f["funcao"],
+        "funcao": f["funcao"],
+        "login": f["login"],
+        "vendedor": f["funcao"] == "Vendedor",
+    }
 
 
 @bp.post("/login")
@@ -20,7 +31,9 @@ def login():
     senha = b.get("senha") or ""
     if not login_ or not senha:
         raise ErroAPI(400, "Informe usuário e senha.")
-    f = consultar_um("SELECT * FROM funcionario WHERE login = %s", [login_])
+    f = consultar_um(
+        "SELECT cpf, nome_completo, funcao, login, senha_hash FROM funcionario WHERE login = %s", [login_]
+    )
     # mesma mensagem para usuário inexistente e senha errada (não revela quais logins existem)
     if not f or not check_password_hash(f["senha_hash"], senha):
         raise ErroAPI(401, "Usuário ou senha incorretos.")

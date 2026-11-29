@@ -1,10 +1,12 @@
-"""Cria as tabelas (database/schema.sql) e popula com dados de exemplo.
+"""Cria as tabelas (database/schema.sql) e popula com os dados de exemplo (database/seed.sql).
 
     python backend/init_db.py            # cria o banco do zero, se ainda não existir
     python backend/init_db.py --reset    # APAGA tudo e recria
     python backend/init_db.py --sem-dados
 
 O banco (DB_NAME) é criado automaticamente se o usuário tiver permissão.
+Os dois arquivos .sql já trazem seu próprio BEGIN/COMMIT, por isso rodam em
+uma conexão em modo autocommit (cada arquivo é uma transação só).
 """
 import argparse
 import sys
@@ -13,19 +15,20 @@ import psycopg2
 from psycopg2 import sql
 
 import config
-import db
-import seed
 
 
 def criar_banco_se_preciso() -> None:
+    """Cria o banco se ele não existir. Não depende do texto do erro (no Windows em português a
+    mensagem do PostgreSQL pode chegar ilegível): se `atelie` não conecta mas `postgres` conecta,
+    o servidor, o usuário e a senha estão certos, então o que falta é o banco."""
     try:
         psycopg2.connect(**config.DB).close()
         return
-    except psycopg2.OperationalError as e:
-        if "does not exist" not in str(e) and "não existe" not in str(e):
-            raise
-    print(f"Criando o banco '{config.DB['dbname']}'…")
+    except psycopg2.OperationalError:
+        pass
+    # se isto falhar também, o problema é servidor parado, porta ou senha: o erro sobe para main()
     conn = psycopg2.connect(**{**config.DB, "dbname": "postgres"})
+    print(f"Criando o banco '{config.DB['dbname']}'…")
     conn.autocommit = True
     with conn.cursor() as cur:
         cur.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(config.DB["dbname"])))
@@ -40,26 +43,37 @@ def main() -> int:
 
     try:
         criar_banco_se_preciso()
-        existe = db.consultar_um("SELECT to_regclass('public.produto') IS NOT NULL AS existe")["existe"]
+        conn = psycopg2.connect(**config.DB)
     except psycopg2.OperationalError as e:
         print(f"Erro ao conectar no PostgreSQL ({config.DB['user']}@{config.DB['host']}:{config.DB['port']}):\n  {e}")
         print("Confira as variáveis DB_* em backend/.env")
         return 1
 
-    if existe and not args.reset:
-        print("As tabelas já existem. Use --reset para apagar e recriar.")
-        return 0
+    conn.autocommit = True
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT to_regclass('public.produto') IS NOT NULL")
+            existe = cur.fetchone()[0]
+            if existe and not args.reset:
+                print("As tabelas já existem. Use --reset para apagar e recriar.")
+                return 0
 
-    with db.transacao() as cur:
-        cur.execute(config.SCHEMA_SQL.read_text(encoding="utf-8"))
-        if not args.sem_dados:
-            seed.popular(cur)
-    resumo = db.consultar("""
-        SELECT 'produtos' AS t, COUNT(*) FROM produto UNION ALL
-        SELECT 'vendas', COUNT(*) FROM venda UNION ALL
-        SELECT 'agendamentos', COUNT(*) FROM agendamento
-    """)
-    print("Banco pronto: " + ", ".join(f"{r['count']} {r['t']}" for r in resumo))
+            cur.execute(config.SCHEMA_SQL.read_text(encoding="utf-8"))
+            if not args.sem_dados:
+                cur.execute(config.SEED_SQL.read_text(encoding="utf-8"))
+
+            cur.execute("""
+                SELECT 'produtos' AS t, COUNT(*) FROM produto UNION ALL
+                SELECT 'clientes',      COUNT(*) FROM cliente UNION ALL
+                SELECT 'vendas',        COUNT(*) FROM venda   UNION ALL
+                SELECT 'visitas',       COUNT(*) FROM visita
+            """)
+            print("Banco pronto: " + ", ".join(f"{n} {t}" for t, n in cur.fetchall()))
+    except psycopg2.Error as e:
+        print(f"Erro ao executar os scripts SQL:\n  {e}")
+        return 1
+    finally:
+        conn.close()
     return 0
 
 

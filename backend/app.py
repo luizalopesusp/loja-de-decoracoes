@@ -18,11 +18,19 @@ ROTAS_PUBLICAS = {"/api/saude", "/api/login", "/api/logout", "/api/sessao"}
 
 # restrição violada (nome gerado pelo PostgreSQL) → mensagem para o usuário
 MENSAGENS_RESTRICAO = {
-    "veiculo_placa_key": "Já existe um veículo com esta placa.",
+    "cliente_pkey": "Já existe um cliente com este CPF.",
+    "funcionario_pkey": "Já existe um funcionário com este CPF.",
+    "funcionario_cnh_key": "Esta CNH já pertence a outro funcionário.",
     "funcionario_login_key": "Este login já está em uso por outro funcionário.",
-    "fornecedor_cnpj_key": "Já existe um fornecedor com este CNPJ.",
-    "item_venda_pkey": "O mesmo produto aparece duas vezes na venda.",
-    "produto_check": "A quantidade máxima não pode ser menor que a mínima.",
+    "fornecedor_pkey": "Já existe um fornecedor com este CNPJ.",
+    "veiculo_pkey": "Já existe um veículo com esta placa.",
+    "fk_visita_veiculo": "Este veículo já foi usado em visitas e não pode ser removido.",
+    "fk_visita_condutor": "Esta CNH consta em visitas já registradas e não pode ser alterada.",
+    "fk_visita_funcionario": "Este funcionário tem visitas registradas.",
+    "fk_venda_cliente": "Este cliente tem vendas registradas.",
+    "fk_venda_vendedor": "Este funcionário tem vendas registradas.",
+    "chk_pronta_entrega_estoque": "Estoque insuficiente.",
+    "chk_sob_medida_estoque": "Estoque insuficiente.",
 }
 
 
@@ -61,7 +69,8 @@ def criar_app() -> Flask:
     @app.errorhandler(psycopg2.IntegrityError)
     def violacao(e):
         msg = MENSAGENS_RESTRICAO.get(e.diag.constraint_name) or f"Dados inválidos: {e.diag.message_primary}"
-        return jsonify(erro=msg), 409 if isinstance(e, psycopg2.errors.UniqueViolation) else 400
+        conflito = isinstance(e, (psycopg2.errors.UniqueViolation, psycopg2.errors.ForeignKeyViolation))
+        return jsonify(erro=msg), 409 if conflito else 400
 
     @app.errorhandler(404)
     def nao_encontrado(e):

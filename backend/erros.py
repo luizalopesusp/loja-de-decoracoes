@@ -88,3 +88,21 @@ def data_iso(v: Any, rotulo: str = "Data") -> str:
         return date.fromisoformat(v).isoformat()
     except (TypeError, ValueError):
         raise ErroAPI(400, f"{rotulo}: use o formato AAAA-MM-DD.")
+
+def cpf_de_id(n) -> str:
+    return f"{int(n):011d}"
+
+def cnpj_de_id(n) -> str:
+    return f"{int(n):014d}"
+
+_B36 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+def id_da_placa(placa: str) -> int:
+    return int(placa, 36)
+
+def placa_do_id(n) -> str:
+    n, s = int(n), ""
+    while n:
+        n, r = divmod(n, 36)
+        s = _B36[r] + s
+    return s
