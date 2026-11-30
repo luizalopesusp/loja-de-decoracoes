@@ -5,6 +5,7 @@ Camada de compatibilidade:
     vazio = venda de balcão (venda.cpf_cliente NULL);
   • produto sob medida sem `metragem` no corpo: a quantidade é tratada como metros;
   • a visita é agendada antes da venda (visita.id_venda NULL) e ligada a ela aqui, ao registrar.
+    Pode ser anterior (medição, orçamento) ou posterior à venda (entrega, instalação).
 """
 import re
 from datetime import date
@@ -16,9 +17,17 @@ from erros import ErroAPI, cpf_de_id, data_iso, texto
 
 bp = Blueprint("vendas", __name__)
 
-VENDA_VIEW = """
+
+def valor_visita(a):
+    """Preço do serviço de uma visita (alias `a`): duração × preço/hora + km × preço/km."""
+    return (f"ROUND(COALESCE({a}.duracao_minutos, 0) / 60.0 * COALESCE({a}.preco_por_hora, 0)"
+            f" + COALESCE({a}.distancia_km, 0) * COALESCE({a}.preco_por_km, 0), 2)")
+
+
+VENDA_VIEW = f"""
     SELECT v.id_venda AS id, v.data_transacao::date AS data, c.nome_completo AS cliente, v.cpf_cliente,
            f.cpf::bigint AS vendedor_id, f.nome_completo AS vendedor, v.valor_final AS total,
+           v.valor_total_produtos AS total_produtos, v.valor_total_servicos AS total_servicos,
            (SELECT COALESCE(json_agg(json_build_object(
                         'produto', p.nome, 'qtd', m.qtd,
                         'unidade', CASE WHEN p.tipo = 'Sob medida' THEN 'm' ELSE 'un.' END,
@@ -31,7 +40,8 @@ VENDA_VIEW = """
               WHERE i.id_venda = v.id_venda) AS itens,
            (SELECT COALESCE(json_agg(json_build_object(
                         'id', a.id_visita, 'data', a.data_hora_agendada::date,
-                        'funcionario', fa.nome_completo) ORDER BY a.data_hora_agendada), '[]'::json)
+                        'funcionario', fa.nome_completo, 'valor', {valor_visita('a')})
+                        ORDER BY a.data_hora_agendada), '[]'::json)
               FROM visita a
               JOIN funcionario fa ON fa.cpf = a.cpf_funcionario_designado
               WHERE a.id_venda = v.id_venda AND a.status <> 'Cancelado') AS visitas
@@ -47,9 +57,7 @@ def recalcular_venda(cur, id_venda):
         UPDATE venda ve
            SET valor_total_servicos = s.total,
                valor_final = ve.valor_total_produtos + s.total
-          FROM (SELECT COALESCE(SUM(ROUND(
-                         COALESCE(v.duracao_minutos, 0) / 60.0 * COALESCE(v.preco_por_hora, 0)
-                         + COALESCE(v.distancia_km, 0) * COALESCE(v.preco_por_km, 0), 2)), 0) AS total
+          FROM (SELECT COALESCE(SUM(""" + valor_visita("v") + """), 0) AS total
                   FROM visita v
                  WHERE v.id_venda = %s AND v.status <> 'Cancelado') s
          WHERE ve.id_venda = %s
@@ -146,14 +154,15 @@ def listar():
     return {"vendas": consultar(VENDA_VIEW + " ORDER BY v.data_transacao DESC, v.id_venda DESC LIMIT %s", [limite])}
 
 
-VISITA_LIVRE_VIEW = """
+VISITA_LIVRE_VIEW = f"""
     SELECT a.id_visita AS id, a.data_hora_agendada::date AS data,
            to_char(a.data_hora_agendada, 'HH24:MI') AS inicio,
            to_char(a.data_hora_agendada + COALESCE(a.duracao_minutos, 60) * interval '1 minute', 'HH24:MI') AS fim,
            CASE a.tipo WHEN 'Entrega' THEN 'entrega' ELSE 'visita' END AS tipo,
            c.cpf::bigint AS cliente_id, c.cpf AS cliente_cpf, c.nome_completo AS cliente,
            a.endereco, f.nome_completo AS funcionario,
-           CASE a.status WHEN 'Concluído' THEN 'concluido' ELSE 'pendente' END AS status
+           CASE a.status WHEN 'Concluído' THEN 'concluido' ELSE 'pendente' END AS status,
+           {valor_visita('a')} AS valor
     FROM visita a
     JOIN cliente c     ON c.cpf = a.cpf_cliente
     JOIN funcionario f ON f.cpf = a.cpf_funcionario_designado
@@ -163,7 +172,7 @@ VISITA_LIVRE_VIEW = """
 
 @bp.get("/visitas/sem-venda")
 def visitas_sem_venda():
-    """Visitas agendadas que ainda não foram ligadas a uma venda (até a data `ate`)."""
+    """Visitas agendadas que ainda não foram ligadas a uma venda (`ate` opcional limita a data)."""
     q = request.args
     ate = data_iso(q["ate"], "Data") if q.get("ate") else None
     return {"visitas": consultar(VISITA_LIVRE_VIEW + """
@@ -221,8 +230,6 @@ def registrar():
                 raise ErroAPI(409, "Uma das visitas escolhidas já está ligada a outra venda.")
             if any(a["status"] == "Cancelado" for a in achadas):
                 raise ErroAPI(409, "Visitas canceladas não podem ser ligadas a uma venda.")
-            if any(a["data"] > data for a in achadas):   # datas chegam como texto AAAA-MM-DD (db.py)
-                raise ErroAPI(409, "Só é possível ligar visitas feitas até a data da venda.")
             clientes = {a["cpf_cliente"] for a in achadas}
             if len(clientes) > 1:
                 raise ErroAPI(409, "As visitas escolhidas são de clientes diferentes.")
@@ -287,8 +294,12 @@ def registrar():
                                WHERE id_produto = %s""", [qtd, p["id_produto"]])
 
         if visitas:
-            cur.execute("UPDATE visita SET id_venda = %s, status = 'Concluído' WHERE id_visita = ANY(%s)",
-                        [venda_id, visitas])
+            # visitas até a data da venda já aconteceram; as futuras continuam em aberto
+            cur.execute("""UPDATE visita
+                              SET id_venda = %s,
+                                  status = CASE WHEN data_hora_agendada::date <= %s::date
+                                                THEN 'Concluído' ELSE status END
+                            WHERE id_visita = ANY(%s)""", [venda_id, data, visitas])
             recalcular_venda(cur, venda_id)
 
         cur.execute(VENDA_VIEW + " WHERE v.id_venda = %s", [venda_id])

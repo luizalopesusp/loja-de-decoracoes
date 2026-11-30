@@ -133,6 +133,7 @@ export const api = {
   agendamentos:      q   => http('GET',   '/agendamentos', q),
   disponibilidade:   q   => http('GET',   '/disponibilidade', q),
   agendar:           b   => http('POST',  '/agendamentos', {}, b),
+  precosVisita:      ()  => http('GET',   '/agendamentos/precos'),
   alterarAgendamento:(id, b) => http('PATCH', `/agendamentos/${id}`, {}, b),
   // cadastros
   funcionarios:      ()  => http('GET',   '/funcionarios'),

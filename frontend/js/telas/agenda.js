@@ -2,7 +2,7 @@
    agendamento e disponibilidade de funcionários e veículos. */
 import { api } from '../api.js';
 import {
-  $, $$, esc, pad, iso, parseISO, fmtDia, fmtDataLonga, HOJE, formData, emptyRow, toast, comCarregamento,
+  $, $$, esc, pad, iso, parseISO, fmtDia, fmtDataLonga, fmtBRL2, HOJE, formData, emptyRow, toast, comCarregamento,
 } from '../utils.js';
 
 const monthNames = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -15,6 +15,34 @@ const STATUS = {
 const cal = { ano: new Date().getFullYear(), mes: new Date().getMonth(), selecionado: null, eventos: [] };
 
 let clientes = [];
+let precos = null;   // preços padrão por tipo: { visita: {preco_por_hora, preco_por_km}, entrega: {...} }
+
+const minutos = hhmm => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+const num = v => v.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+
+/** Preços padrão do tipo escolhido (o usuário pode alterar antes de agendar). */
+function aplicarPrecosPadrao() {
+  const f = $('#ag-form');
+  const p = precos?.[f.tipo.value];
+  if (!p) return;
+  f.preco_por_hora.value = p.preco_por_hora;
+  f.preco_por_km.value = p.preco_por_km;
+  atualizarPreco();
+}
+
+/** Mostra o cálculo do preço do serviço: duração × R$/hora + km × R$/km. */
+function atualizarPreco() {
+  const d = formData($('#ag-form'));
+  const el = $('#ag-preco');
+  if (!d.inicio || !d.fim || d.fim <= d.inicio || d.distancia_km === '' || d.preco_por_hora === '' || d.preco_por_km === '') {
+    el.textContent = 'Preencha horário, distância e preços para calcular o valor do serviço.';
+    return;
+  }
+  const h = (minutos(d.fim) - minutos(d.inicio)) / 60;
+  const km = Number(d.distancia_km), ph = Number(d.preco_por_hora), pk = Number(d.preco_por_km);
+  const total = Math.round((h * ph + km * pk) * 100) / 100;
+  el.innerHTML = `Valor do serviço: <b>${fmtBRL2(total)}</b> · ${num(h)} h × ${fmtBRL2(ph)} + ${num(km)} km × ${fmtBRL2(pk)}`;
+}
 
 /** Lista de clientes do formulário (o endereço do cliente é sugerido ao escolher). */
 async function carregarClientesAgenda() {
@@ -74,10 +102,11 @@ function renderListaAgenda() {
       <td>${esc(e.cliente)}${e.venda_id ? ` <span class="badge badge-teal">Venda #${e.venda_id}</span>` : ''}<span class="sub">${esc(e.endereco)}</span></td>
       <td style="white-space:nowrap">${esc(e.funcionario)}</td>
       <td class="muted" style="white-space:nowrap">${e.veiculo ? esc(e.veiculo) : '—'}</td>
+      <td class="right" style="white-space:nowrap" title="${esc(`${num((e.duracao_minutos || 0) / 60)} h × ${fmtBRL2(e.preco_por_hora || 0)} + ${num(e.distancia_km || 0)} km × ${fmtBRL2(e.preco_por_km || 0)}`)}">${fmtBRL2(e.valor)}</td>
       <td><span class="badge ${badge}">${lbl}</span></td>
       <td style="white-space:nowrap">${e.status === 'pendente' ? `<button class="btn btn-ghost btn-sm" data-status="confirmado" data-id="${e.id}">Confirmar</button> ` : ''}${podeCancelar ? `<button class="btn btn-ghost btn-sm" data-status="cancelado" data-id="${e.id}">Cancelar</button>` : ''}</td>
     </tr>`;
-  }).join('') : emptyRow(8, dia ? 'Nenhum agendamento neste dia' : 'Nenhum agendamento neste mês');
+  }).join('') : emptyRow(9, dia ? 'Nenhum agendamento neste dia' : 'Nenhum agendamento neste mês');
 }
 
 export async function atualizarDisponibilidade() {
@@ -122,7 +151,9 @@ export async function atualizarDisponibilidade() {
 
 /** Recarrega calendário e disponibilidade (usado pela navegação). */
 export async function recarregarAgenda() {
-  await Promise.all([carregarAgenda(), carregarClientesAgenda()]);
+  const precisaPrecos = !precos;
+  await Promise.all([carregarAgenda(), carregarClientesAgenda(), precos || api.precosVisita().then(p => { precos = p; })]);
+  if (precisaPrecos) aplicarPrecosPadrao();
   await atualizarDisponibilidade();
 }
 
@@ -135,6 +166,8 @@ export function iniciarAgenda() {
   });
 
   $('#ag-form').addEventListener('input', e => {
+    if (e.target.name === 'tipo') aplicarPrecosPadrao();
+    if (['inicio', 'fim', 'distancia_km', 'preco_por_hora', 'preco_por_km'].includes(e.target.name)) atualizarPreco();
     if (['tipo', 'data', 'inicio', 'fim'].includes(e.target.name)) comCarregamento(null, atualizarDisponibilidade);
   });
 
@@ -148,10 +181,14 @@ export function iniciarAgenda() {
         cliente: d.cliente, endereco: d.endereco.trim(),
         funcionario_id: Number(d.funcionario_id),
         veiculo_id: d.veiculo_id ? Number(d.veiculo_id) : null,
+        distancia_km: Number(d.distancia_km),
+        preco_por_hora: Number(d.preco_por_hora),
+        preco_por_km: Number(d.preco_por_km),
         obs: d.obs.trim(),
       });
       toast(`${d.tipo === 'entrega' ? 'Entrega' : 'Visita'} agendada para ${fmtDataLonga(d.data)}`);
-      ['cliente', 'endereco', 'obs'].forEach(n => e.target[n].value = '');
+      ['cliente', 'endereco', 'obs', 'distancia_km'].forEach(n => e.target[n].value = '');
+      atualizarPreco();
       const dt = parseISO(d.data);
       cal.ano = dt.getFullYear(); cal.mes = dt.getMonth(); cal.selecionado = d.data;
       await carregarAgenda();

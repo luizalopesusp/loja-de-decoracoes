@@ -7,17 +7,19 @@ Camada de compatibilidade com o frontend:
   • a visita é do cliente (visita.cpf_cliente) e nasce sem venda; ela é ligada a uma venda
     na tela Registrar venda. Os serviços da venda são recalculados quando a visita muda.
   • só veículos com status 'Ativo' entram na agenda
+  • preço do serviço = duração × preço/hora + distância × preço/km (gravado na visita;
+    os padrões abaixo podem ser alterados no agendamento)
 """
 from flask import Blueprint, request
 
 from db import consultar, transacao
 from erros import ErroAPI, cpf_de_id, data_iso, id_da_placa, opcional, placa_do_id
-from rotas.vendas import recalcular_venda, resolver_cliente
+from rotas.vendas import recalcular_venda, resolver_cliente, valor_visita
 
 bp = Blueprint("agenda", __name__)
 
 TIPO_BANCO = {"visita": "Entrega e instalação", "entrega": "Entrega"}
-PRECO_HORA = {"Entrega e instalação": 80, "Entrega": 0}     # mesmos valores do seed
+PRECO_HORA = {"Entrega e instalação": 80, "Entrega": 0}     # padrões (mesmos valores do seed)
 PRECO_KM = 2.0
 DURACAO_PADRAO = 60                                          # minutos, p/ visita sem duração
 STATUS_FRONT = ("pendente", "confirmado", "concluido", "cancelado")
@@ -36,7 +38,9 @@ AGENDAMENTO_VIEW = f"""
            v.placa_veiculo AS veiculo,
            CASE v.status WHEN 'Concluído' THEN 'concluido' WHEN 'Cancelado' THEN 'cancelado'
                          ELSE 'pendente' END AS status,
-           v.id_venda AS venda_id, ''::text AS obs
+           v.id_venda AS venda_id, ''::text AS obs,
+           v.duracao_minutos, v.preco_por_hora, v.distancia_km, v.preco_por_km,
+           {valor_visita('v')} AS valor
     FROM visita v
     JOIN cliente c     ON c.cpf = v.cpf_cliente
     JOIN funcionario f ON f.cpf = v.cpf_funcionario_designado
@@ -49,6 +53,23 @@ def _minutos(hhmm):
         return int(h) * 60 + int(m)
     except (AttributeError, ValueError):
         raise ErroAPI(400, "Horário inválido (use HH:MM).")
+
+
+@bp.get("/agendamentos/precos")
+def precos_padrao():
+    """Preços sugeridos no formulário de agendamento, por tipo (front: visita/entrega)."""
+    return {t: {"preco_por_hora": PRECO_HORA[b], "preco_por_km": PRECO_KM} for t, b in TIPO_BANCO.items()}
+
+
+def _preco(b, campo, padrao, obrigatorio=False):
+    x = b.get(campo)
+    if x is None or x == "":
+        if obrigatorio:
+            raise ErroAPI(400, "Informe a distância (km) até o cliente para calcular o preço do serviço.")
+        return padrao
+    if isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0:
+        raise ErroAPI(400, "Distância e preços do serviço devem ser números maiores ou iguais a zero.")
+    return round(float(x), 2)
 
 
 @bp.get("/agendamentos")
@@ -178,6 +199,9 @@ def agendar():
     except (TypeError, ValueError):
         raise ErroAPI(400, "Funcionário inválido.")
     tipo = TIPO_BANCO[b["tipo"]]
+    distancia = _preco(b, "distancia_km", None, obrigatorio=True)
+    preco_hora = _preco(b, "preco_por_hora", PRECO_HORA[tipo])
+    preco_km = _preco(b, "preco_por_km", PRECO_KM)
 
     with transacao() as cur:
         # trava a agenda do dia para dois pedidos simultâneos não reservarem o mesmo recurso
@@ -221,11 +245,11 @@ def agendar():
         cur.execute("""
             INSERT INTO visita (id_venda, cpf_cliente, tipo, data_hora_agendada, endereco, status,
                                 cpf_funcionario_designado, cnh_condutor, placa_veiculo,
-                                duracao_minutos, preco_por_hora, preco_por_km)
-            VALUES (%s, %s, %s, %s::date + %s::time, %s, 'Inconcluído', %s, %s, %s, %s, %s, %s)
+                                duracao_minutos, preco_por_hora, distancia_km, preco_por_km)
+            VALUES (%s, %s, %s, %s::date + %s::time, %s, 'Inconcluído', %s, %s, %s, %s, %s, %s, %s)
             RETURNING id_visita
         """, [venda_id, cpf_cliente, tipo, b["data"], b["inicio"], b["endereco"].strip(), cpf_func, cond["cnh"],
-              v["placa"], duracao, PRECO_HORA[tipo], PRECO_KM])
+              v["placa"], duracao, preco_hora, distancia, preco_km])
         novo_id = cur.fetchone()["id_visita"]
         if venda_id is not None:
             recalcular_venda(cur, venda_id)

@@ -7,7 +7,7 @@ import { $, $$, esc, fmtBRL2, fmtInt, fmtPct, fmtDia, fmtData, fmtCpf, HOJE, emp
 
 const st = {
   produtos: [],          // catálogo (GET /estoque)
-  visitas: [],           // visitas sem venda até a data escolhida
+  visitas: [],           // visitas agendadas ainda sem venda (passadas ou futuras)
   itens: new Map(),      // produto_id → { qtd, preco_unit }
   visitasSel: new Set(), // ids das visitas marcadas
 };
@@ -18,7 +18,7 @@ export async function carregarRegistroVenda() {
   const f = $('#venda-form');
   if (!f.data.value) f.data.value = HOJE;
   const [e, fs, vs, rec, cs] = await Promise.all([
-    api.estoque({}), api.funcionarios(), api.visitasSemVenda({ ate: f.data.value }), api.vendas({ limite: 12 }),
+    api.estoque({}), api.funcionarios(), api.visitasSemVenda({}), api.vendas({ limite: 12 }),
     api.clientes({}),
   ]);
   renderClientes(cs.clientes);
@@ -146,15 +146,16 @@ function renderVisitas() {
   lista = lista.map((v, i) => [v, i]).sort((a, b) => st.visitasSel.has(b[0].id) - st.visitasSel.has(a[0].id) || a[1] - b[1]).map(([v]) => v);
 
   $('#vv-lista').innerHTML = lista.length ? lista.map(v => {
-    const [lbl, cls] = STATUS_VISITA[v.status] || [v.status, 'badge-gray'];
+    const [lbl, cls] = v.status === 'pendente' && v.data > HOJE ? ['Agendada', 'badge-blue']
+      : STATUS_VISITA[v.status] || [v.status, 'badge-gray'];
     return `
     <label class="visita-item">
       <input type="checkbox" value="${v.id}" ${st.visitasSel.has(v.id) ? 'checked' : ''}>
       <span class="visita-txt"><b>${esc(v.cliente)}</b><small>${esc(v.endereco)} · ${esc(v.funcionario)}</small></span>
-      <span class="visita-data">${fmtData(v.data)}<small>${v.inicio}–${v.fim}</small><span class="badge ${cls}">${lbl}</span></span>
+      <span class="visita-data">${fmtData(v.data)}<small>${v.inicio}–${v.fim}</small><b>${fmtBRL2(v.valor)}</b><span class="badge ${cls}">${lbl}</span></span>
     </label>`;
-  }).join('') : `<div class="vazio">${!st.visitas.length ? 'Não há visitas sem venda até esta data. Vendas de balcão não precisam de visita.'
-    : cpf && !st.visitas.some(v => v.cliente_cpf === cpf) ? 'Este cliente não tem visitas sem venda até esta data.'
+  }).join('') : `<div class="vazio">${!st.visitas.length ? 'Não há visitas agendadas sem venda. Vendas de balcão não precisam de visita.'
+    : cpf && !st.visitas.some(v => v.cliente_cpf === cpf) ? 'Este cliente não tem visitas agendadas sem venda.'
     : 'Nenhuma visita corresponde à pesquisa.'}</div>`;
 }
 
@@ -175,10 +176,14 @@ function atualizarResumo() {
   $('#vr-itens').textContent = fmtInt(itens);
   $('#vr-estoque').textContent = fmtInt(estoque);
   $('#vr-medida').textContent = fmtInt(medida);
+  const servicos = [...st.visitasSel].reduce((s, id) => s + (st.visitas.find(v => v.id === id)?.valor || 0), 0);
   $('#vr-visitas').textContent = fmtInt(st.visitasSel.size);
+  // margem só dos produtos (o serviço não tem custo de compra)
   $('#vr-margem').textContent = total ? fmtPct((total - custo) / total) : '—';
   $('#vr-margem').className = total && (total - custo) / total < 0.15 ? 'warning' : '';
-  $('#vr-total').textContent = fmtBRL2(total);
+  $('#vr-produtos').textContent = fmtBRL2(total);
+  $('#vr-servicos').textContent = fmtBRL2(servicos);
+  $('#vr-total').textContent = fmtBRL2(total + servicos);
   $('#vr-avisos').innerHTML = problemas.map(esc).join('<br>');
   $('#vr-salvar').disabled = !st.itens.size || problemas.length > 0;
 }
@@ -253,16 +258,6 @@ export function iniciarRegistroVenda(sessao) {
       if (v && !f.cliente.value) { f.cliente.value = v.cliente_cpf; renderVisitas(); }
     } else st.visitasSel.delete(id);
     atualizarResumo();
-  });
-
-  f.data.addEventListener('change', () => {
-    if (!f.data.value) return;
-    comCarregamento($('#vv-lista'), async () => {
-      st.visitas = (await api.visitasSemVenda({ ate: f.data.value })).visitas;
-      for (const id of st.visitasSel) if (!st.visitas.some(v => v.id === id)) st.visitasSel.delete(id);
-      renderVisitas();
-      atualizarResumo();
-    });
   });
 
   $('#vr-limpar').addEventListener('click', limpar);

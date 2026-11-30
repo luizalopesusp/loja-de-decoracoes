@@ -601,6 +601,8 @@
             <div><dt>Saem do estoque</dt><dd id="vr-estoque">0</dd></div>
             <div><dt>Entram em produção</dt><dd id="vr-medida">0</dd></div>
             <div><dt>Visitas vinculadas</dt><dd id="vr-visitas">0</dd></div>
+            <div><dt>Produtos</dt><dd id="vr-produtos">R$ 0,00</dd></div>
+            <div><dt>Serviços (visitas e entregas)</dt><dd id="vr-servicos">R$ 0,00</dd></div>
             <div><dt>Margem estimada</dt><dd id="vr-margem">—</dd></div>
           </dl>
           <div class="resumo-total"><span>Total</span><strong id="vr-total">R$ 0,00</strong></div>
@@ -659,7 +661,7 @@
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Data</th><th>Horário</th><th>Tipo</th><th>Cliente / Endereço</th><th>Funcionário</th><th>Veículo</th><th>Status</th><th></th></tr>
+              <tr><th>Data</th><th>Horário</th><th>Tipo</th><th>Cliente / Endereço</th><th>Funcionário</th><th>Veículo</th><th class="right">Valor</th><th>Status</th><th></th></tr>
             </thead>
             <tbody id="ag-tbody"></tbody>
           </table>
@@ -704,6 +706,21 @@
               <label class="form-label" for="ag-veic">Veículo</label>
               <select id="ag-veic" name="veiculo_id"></select>
             </div>
+            <div class="form-row-3">
+              <div class="form-row">
+                <label class="form-label" for="ag-km">Distância (km)</label>
+                <input type="number" id="ag-km" name="distancia_km" min="0" step="0.1" required>
+              </div>
+              <div class="form-row">
+                <label class="form-label" for="ag-preco-hora">R$ por hora</label>
+                <input type="number" id="ag-preco-hora" name="preco_por_hora" min="0" step="0.01" required>
+              </div>
+              <div class="form-row">
+                <label class="form-label" for="ag-preco-km">R$ por km</label>
+                <input type="number" id="ag-preco-km" name="preco_por_km" min="0" step="0.01" required>
+              </div>
+            </div>
+            <div class="form-hint" id="ag-preco"></div>
             <div class="form-row">
               <label class="form-label" for="ag-obs">Observação</label>
               <input type="text" id="ag-obs" name="obs" placeholder="Opcional">
