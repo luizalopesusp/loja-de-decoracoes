@@ -1,21 +1,22 @@
-/* Tela CADASTRO DE VEÍCULOS: frota usada nas entregas. Veículos em manutenção
-   continuam cadastrados, mas não podem ser escolhidos na agenda. */
+/* Tela CADASTRO DE VEÍCULOS: frota usada nas visitas e entregas. Só veículos com
+   status Ativo aparecem na agenda; inativos e em manutenção continuam cadastrados. */
 import { api } from '../api.js';
-import { $, esc, fmtInt, formData, emptyRow, stat, toast, validarForm } from '../utils.js';
+import { $, esc, fmtInt, fmtData, formData, emptyRow, stat, toast, validarForm } from '../utils.js';
 import { controleCadastro, salvando } from './cadastro-base.js';
 
 const PLACA = /^[A-Z]{3}-?\d[A-Z0-9]\d{2}$/;   // ABC-1234 ou Mercosul ABC1D23
+const STATUS = { 'Ativo': 'badge-green', 'Inativo': 'badge-gray', 'Em manutenção': 'badge-yellow' };
 let veiculos = [];
 let ctl;
 
 export async function carregarVeiculos() {
   veiculos = (await api.veiculos()).veiculos;
-  const ativos = veiculos.filter(v => v.status === 'ativo');
+  const n = st => veiculos.filter(v => v.status === st).length;
   $('#cv-stats').innerHTML = [
     stat(fmtInt(veiculos.length), 'Veículos cadastrados'),
-    stat(fmtInt(ativos.length), 'Disponíveis para entregas', '', 'positive'),
-    stat(fmtInt(veiculos.length - ativos.length), 'Em manutenção', '', veiculos.length - ativos.length ? 'warning' : ''),
-    stat(`${fmtInt(ativos.reduce((s, v) => s + v.capacidade_kg, 0))} kg`, 'Capacidade da frota ativa'),
+    stat(fmtInt(n('Ativo')), 'Ativos (aparecem na agenda)', '', 'positive'),
+    stat(fmtInt(n('Em manutenção')), 'Em manutenção', '', n('Em manutenção') ? 'warning' : ''),
+    stat(fmtInt(n('Inativo')), 'Inativos'),
   ].join('');
   renderLista();
 }
@@ -23,12 +24,14 @@ export async function carregarVeiculos() {
 function renderLista() {
   $('#cv-tbody').innerHTML = veiculos.length ? veiculos.map(v => `
     <tr class="${ctl.id === v.id ? 'selecionada' : ''}">
-      <td><b>${esc(v.modelo)}</b></td>
+      <td><b>${esc(v.modelo)}</b><span class="sub">${esc(v.marca)}</span></td>
       <td><code>${esc(v.placa)}</code></td>
-      <td class="right">${esc(v.capacidade)}</td>
-      <td>${v.status === 'ativo' ? '<span class="badge badge-green">Ativo</span>' : '<span class="badge badge-yellow">Em manutenção</span>'}</td>
+      <td class="right">${v.ano_fabricacao}</td>
+      <td class="right">${fmtInt(v.capacidade_passageiros)}</td>
+      <td class="muted">${v.data_ultima_revisao ? fmtData(v.data_ultima_revisao) : '—'}</td>
+      <td><span class="badge ${STATUS[v.status] || 'badge-gray'}">${esc(v.status)}</span></td>
       <td class="acoes"><button type="button" class="btn btn-ghost btn-sm" data-editar="${v.id}">Editar</button></td>
-    </tr>`).join('') : emptyRow(5, 'Nenhum veículo cadastrado.');
+    </tr>`).join('') : emptyRow(7, 'Nenhum veículo cadastrado.');
 }
 
 export function iniciarVeiculos() {
@@ -36,7 +39,11 @@ export function iniciarVeiculos() {
     novo: 'Novo veículo',
     salvarNovo: 'Cadastrar veículo',
     editar: v => `Editar ${v.modelo} ${v.placa}`,
-    aoMudar: () => renderLista(),
+    aoMudar: v => {
+      // a placa é a chave do veículo e está nas visitas: não muda depois do cadastro
+      ctl.form.placa.readOnly = !!v;
+      renderLista();
+    },
   });
   const f = ctl.form;
   f.placa.addEventListener('input', () => { f.placa.value = f.placa.value.toUpperCase(); f.placa.classList.remove('invalido'); });
@@ -54,7 +61,11 @@ export function iniciarVeiculos() {
       f.placa.classList.add('invalido'); f.placa.focus();
       return toast('Placa inválida. Use o formato ABC-1234 ou ABC1D23.', true);
     }
-    const corpo = { modelo: d.modelo.trim(), placa, capacidade_kg: Number(d.capacidade_kg), status: d.status };
+    const corpo = {
+      status: d.status, modelo: d.modelo.trim(), marca: d.marca.trim(), placa,
+      ano_fabricacao: Number(d.ano_fabricacao), capacidade_passageiros: Number(d.capacidade_passageiros),
+      data_ultima_revisao: d.data_ultima_revisao || null,
+    };
     try {
       await salvando($('#cv-salvar'), async () => {
         if (ctl.id) { await api.editarVeiculo(ctl.id, corpo); toast(`${corpo.modelo} atualizado`); }

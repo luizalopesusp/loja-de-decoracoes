@@ -61,7 +61,7 @@ export function deltaHTML(cur, prev, sufixo = 'vs mês anterior') {
 export const stat = (valor, label, extra = '', cls = '') =>
   `<div class="stat"><div class="stat-value ${cls}">${valor}</div><div class="stat-label">${label}</div>${extra}</div>`;
 
-export const tipoTag = t => t === 'medida' ? '<span class="tipo-medida">Sob medida</span>' : '<span class="tipo-estoque">Estoque</span>';
+export const tipoTag = t => t === 'medida' ? '<span class="tipo-medida">Sob medida</span>' : '<span class="tipo-estoque">Pronta entrega</span>';
 export const emptyRow = (cols, msg = 'Nenhum resultado para os filtros selecionados') => `<tr><td colspan="${cols}" class="empty-cell">${msg}</td></tr>`;
 export const margemCls = m => m >= 0.30 ? 'positive' : m >= 0.20 ? '' : m >= 0 ? 'warning' : 'negative';
 // cores das categorias (ordem em que a API devolve as categorias)
@@ -71,6 +71,12 @@ let CATEGORIAS = [];
 export function definirCategorias(lista) { CATEGORIAS = lista; }
 export const catCor = c => PALETA[Math.max(0, CATEGORIAS.indexOf(c)) % PALETA.length];
 export const catDot = c => `<span class="cat-dot" style="background:${catCor(c)}"></span>`;
+/** Formata enquanto digita: 12345678901 → 123.456.789-01 */
+export function mascaraCpf(v) {
+  const d = v.replace(/\D/g, '').slice(0, 11);
+  return d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d{1,2})$/, '.$1-$2');
+}
+export const fmtCpf = cpf => mascaraCpf(String(cpf ?? '').padStart(11, '0'));
 export const iniciais = nome => nome.split(' ').filter(Boolean).map(p => p[0]).slice(0, 2).join('').toUpperCase();
 
 /** Preenche os campos de um formulário a partir de um objeto (checkbox/radio inclusos). */

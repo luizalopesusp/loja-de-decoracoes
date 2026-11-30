@@ -236,6 +236,12 @@ select { cursor: pointer; min-width: 150px; padding-right: 8px; }
 .check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-size: 13.5px; font-weight: 500; color: var(--text); }
 .check input { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--primary); flex-shrink: 0; }
 .check small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.escala { display: flex; flex-direction: column; gap: 6px; }
+.escala-dia { display: grid; grid-template-columns: 64px minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 8px; font-size: 13px; }
+.escala-dia .check { align-items: center; }
+.escala-dia .check input { margin-top: 0; }
+.escala-dia input[type="time"]:disabled { opacity: .45; }
+input[readonly] { background: var(--bg, #F2F4F7); color: var(--muted); cursor: not-allowed; }
 
 /* ════════════════ CARTÕES ════════════════ */
 .card, .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); overflow: hidden; }

@@ -4,13 +4,15 @@ Camada de compatibilidade com o frontend:
   • tipo 'entrega' ↔ 'Entrega'; tipo 'visita' ↔ 'Entrega e instalação'
   • status: Concluído → concluido, Cancelado → cancelado, Inconcluído → pendente
   • o condutor (CNH) e o veículo são escolhidos aqui, se o front não escolher
-  • os serviços da venda são recalculados a cada visita criada/alterada
+  • a visita é do cliente (visita.cpf_cliente) e nasce sem venda; ela é ligada a uma venda
+    na tela Registrar venda. Os serviços da venda são recalculados quando a visita muda.
+  • só veículos com status 'Ativo' entram na agenda
 """
 from flask import Blueprint, request
 
 from db import consultar, transacao
 from erros import ErroAPI, cpf_de_id, data_iso, id_da_placa, opcional, placa_do_id
-from rotas.vendas import resolver_cliente
+from rotas.vendas import recalcular_venda, resolver_cliente
 
 bp = Blueprint("agenda", __name__)
 
@@ -36,8 +38,7 @@ AGENDAMENTO_VIEW = f"""
                          ELSE 'pendente' END AS status,
            v.id_venda AS venda_id, ''::text AS obs
     FROM visita v
-    JOIN venda ve      ON ve.id_venda = v.id_venda
-    JOIN cliente c     ON c.cpf = ve.cpf_cliente
+    JOIN cliente c     ON c.cpf = v.cpf_cliente
     JOIN funcionario f ON f.cpf = v.cpf_funcionario_designado
 """
 
@@ -48,21 +49,6 @@ def _minutos(hhmm):
         return int(h) * 60 + int(m)
     except (AttributeError, ValueError):
         raise ErroAPI(400, "Horário inválido (use HH:MM).")
-
-
-def recalcular_venda(cur, id_venda):
-    """Serviços = soma das visitas não canceladas (duração × preço/hora + km × preço/km)."""
-    cur.execute("""
-        UPDATE venda ve
-           SET valor_total_servicos = s.total,
-               valor_final = ve.valor_total_produtos + s.total
-          FROM (SELECT COALESCE(SUM(ROUND(
-                         COALESCE(v.duracao_minutos, 0) / 60.0 * COALESCE(v.preco_por_hora, 0)
-                         + COALESCE(v.distancia_km, 0) * COALESCE(v.preco_por_km, 0), 2)), 0) AS total
-                  FROM visita v
-                 WHERE v.id_venda = %s AND v.status <> 'Cancelado') s
-         WHERE ve.id_venda = %s
-    """, [id_venda, id_venda])
 
 
 @bp.get("/agendamentos")
@@ -127,16 +113,19 @@ def _situacao(cur, data, inicio, fim, ignorar=None):
         })
 
     cur.execute(f"""
-        SELECT ve.placa, c.tipo AS c_tipo, c.ini AS c_ini, c.fim AS c_fim
+        SELECT ve.placa, ve.modelo, ve.marca, ve.capacidade_passageiros,
+               c.tipo AS c_tipo, c.ini AS c_ini, c.fim AS c_fim
         FROM veiculo ve
         LEFT JOIN LATERAL ({conflito.format(filtro="v.placa_veiculo = ve.placa")}) c ON TRUE
+        WHERE ve.status = 'Ativo'
         ORDER BY ve.placa
     """, params)
     veics = []
     for r in cur.fetchall():
         ocupado = r["c_tipo"] is not None
         veics.append({
-            "placa": r["placa"], "id": id_da_placa(r["placa"]), "nome": r["placa"], "detalhe": "Carro",
+            "placa": r["placa"], "id": id_da_placa(r["placa"]), "nome": f"{r['modelo']} {r['placa']}",
+            "detalhe": f"{r['marca']} · {r['capacidade_passageiros']} passageiros",
             "status": "ativo", "disponivel": not ocupado,
             "motivo": f"{r['c_tipo']} {r['c_ini']}–{r['c_fim']}" if ocupado else "",
         })
@@ -162,18 +151,13 @@ def disponibilidade():
 
 
 def _venda_alvo(cur, cpf_cliente, venda_id):
-    if venda_id is not None:
-        cur.execute("SELECT id_venda FROM venda WHERE id_venda = %s AND cpf_cliente = %s", [venda_id, cpf_cliente])
-        r = cur.fetchone()
-        if not r:
-            raise ErroAPI(404, "Venda não encontrada para este cliente.")
-        return r["id_venda"]
-    cur.execute("""SELECT id_venda FROM venda WHERE cpf_cliente = %s
-                   ORDER BY data_transacao DESC, id_venda DESC LIMIT 1""", [cpf_cliente])
+    """Venda opcional: sem venda_id a visita fica sem venda até ser ligada no Registrar venda."""
+    if venda_id is None:
+        return None
+    cur.execute("SELECT id_venda FROM venda WHERE id_venda = %s AND cpf_cliente = %s", [venda_id, cpf_cliente])
     r = cur.fetchone()
     if not r:
-        raise ErroAPI(409, "Este cliente ainda não tem venda registrada. Toda visita pertence a uma venda: "
-                           "registre a venda antes de agendar.")
+        raise ErroAPI(404, "Venda não encontrada para este cliente.")
     return r["id_venda"]
 
 
@@ -235,15 +219,16 @@ def agendar():
                 raise ErroAPI(409, "Nenhum veículo disponível neste horário.")
 
         cur.execute("""
-            INSERT INTO visita (id_venda, tipo, data_hora_agendada, endereco, status,
+            INSERT INTO visita (id_venda, cpf_cliente, tipo, data_hora_agendada, endereco, status,
                                 cpf_funcionario_designado, cnh_condutor, placa_veiculo,
                                 duracao_minutos, preco_por_hora, preco_por_km)
-            VALUES (%s, %s, %s::date + %s::time, %s, 'Inconcluído', %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s::date + %s::time, %s, 'Inconcluído', %s, %s, %s, %s, %s, %s)
             RETURNING id_visita
-        """, [venda_id, tipo, b["data"], b["inicio"], b["endereco"].strip(), cpf_func, cond["cnh"],
+        """, [venda_id, cpf_cliente, tipo, b["data"], b["inicio"], b["endereco"].strip(), cpf_func, cond["cnh"],
               v["placa"], duracao, PRECO_HORA[tipo], PRECO_KM])
         novo_id = cur.fetchone()["id_visita"]
-        recalcular_venda(cur, venda_id)
+        if venda_id is not None:
+            recalcular_venda(cur, venda_id)
         cur.execute(AGENDAMENTO_VIEW + " WHERE v.id_visita = %s", [novo_id])
         return {"agendamento": cur.fetchone()}, 201
 
@@ -274,6 +259,7 @@ def alterar(id):
                        duracao_minutos = COALESCE(%s, duracao_minutos)
                 WHERE id_visita = %s
             """, [status_banco, dist, int(dur) if dur is not None else None, id])
-            recalcular_venda(cur, atual["id_venda"])
+            if atual["id_venda"] is not None:
+                recalcular_venda(cur, atual["id_venda"])
         cur.execute(AGENDAMENTO_VIEW + " WHERE v.id_visita = %s", [id])
         return {"agendamento": cur.fetchone()}

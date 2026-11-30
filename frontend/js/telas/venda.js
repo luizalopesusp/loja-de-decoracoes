@@ -1,8 +1,9 @@
 /* Tela REGISTRAR VENDA: dados da venda, produtos comprados (carrinho) e as
-   visitas feitas ao cliente antes da compra. O resumo à direita é recalculado
-   a cada alteração; o backend valida tudo de novo ao gravar. */
+   visitas feitas ao cliente antes da compra. O cliente é opcional (venda de balcão).
+   As visitas são agendadas antes, em Visitas e entregas, e ligadas à venda aqui.
+   O resumo à direita é recalculado a cada alteração; o backend valida tudo de novo ao gravar. */
 import { api } from '../api.js';
-import { $, $$, esc, fmtBRL2, fmtInt, fmtPct, fmtDia, fmtData, HOJE, emptyRow, tipoTag, toast, comCarregamento } from '../utils.js';
+import { $, $$, esc, fmtBRL2, fmtInt, fmtPct, fmtDia, fmtData, fmtCpf, HOJE, emptyRow, tipoTag, toast, comCarregamento } from '../utils.js';
 
 const st = {
   produtos: [],          // catálogo (GET /estoque)
@@ -16,9 +17,11 @@ const prod = id => st.produtos.find(p => p.id === id);
 export async function carregarRegistroVenda() {
   const f = $('#venda-form');
   if (!f.data.value) f.data.value = HOJE;
-  const [e, fs, vs, rec] = await Promise.all([
+  const [e, fs, vs, rec, cs] = await Promise.all([
     api.estoque({}), api.funcionarios(), api.visitasSemVenda({ ate: f.data.value }), api.vendas({ limite: 12 }),
+    api.clientes({}),
   ]);
+  renderClientes(cs.clientes);
   st.produtos = e.produtos;
   st.visitas = vs.visitas;
   // remove do carrinho produtos que deixaram de existir e visitas que já não estão livres
@@ -33,7 +36,15 @@ export async function carregarRegistroVenda() {
   atualizarResumo();
 }
 
-// ─────────────── seleção de vendedor e produto ───────────────
+// ─────────────── seleção de cliente, vendedor e produto ───────────────
+
+function renderClientes(clientes) {
+  const sel = $('#vd-cliente');
+  const atual = sel.value;
+  sel.innerHTML = `<option value="">Venda de balcão (sem cliente)</option>` +
+    clientes.map(c => `<option value="${esc(c.cpf)}">${esc(c.nome)} · CPF ${esc(fmtCpf(c.cpf))}</option>`).join('');
+  if (clientes.some(c => c.cpf === atual)) sel.value = atual;
+}
 
 function renderVendedores(vendedores) {
   const sel = $('#vd-vendedor');
@@ -128,11 +139,11 @@ const STATUS_VISITA = { pendente: ['Pendente', 'badge-yellow'], confirmado: ['Co
 
 function renderVisitas() {
   const busca = $('#vv-busca').value.trim().toLowerCase();
-  const cliente = $('#vd-cliente').value.trim().toLowerCase();
-  let lista = st.visitas.filter(v => !busca || v.cliente.toLowerCase().includes(busca) || v.funcionario.toLowerCase().includes(busca));
-  // visitas do cliente digitado e as já marcadas aparecem primeiro
-  const peso = v => (st.visitasSel.has(v.id) ? 2 : 0) + (cliente && v.cliente.toLowerCase().includes(cliente) ? 1 : 0);
-  lista = lista.map((v, i) => [v, i]).sort((a, b) => peso(b[0]) - peso(a[0]) || a[1] - b[1]).map(([v]) => v);
+  const cpf = $('#vd-cliente').value;   // com cliente escolhido, só as visitas dele
+  const casa = v => [v.cliente, v.endereco, v.funcionario, fmtData(v.data), fmtDia(v.data)].some(t => t.toLowerCase().includes(busca));
+  let lista = st.visitas.filter(v => (!cpf || v.cliente_cpf === cpf) && (!busca || casa(v)));
+  // as já marcadas aparecem primeiro
+  lista = lista.map((v, i) => [v, i]).sort((a, b) => st.visitasSel.has(b[0].id) - st.visitasSel.has(a[0].id) || a[1] - b[1]).map(([v]) => v);
 
   $('#vv-lista').innerHTML = lista.length ? lista.map(v => {
     const [lbl, cls] = STATUS_VISITA[v.status] || [v.status, 'badge-gray'];
@@ -142,7 +153,9 @@ function renderVisitas() {
       <span class="visita-txt"><b>${esc(v.cliente)}</b><small>${esc(v.endereco)} · ${esc(v.funcionario)}</small></span>
       <span class="visita-data">${fmtData(v.data)}<small>${v.inicio}–${v.fim}</small><span class="badge ${cls}">${lbl}</span></span>
     </label>`;
-  }).join('') : `<div class="vazio">${st.visitas.length ? 'Nenhuma visita corresponde ao filtro.' : 'Não há visitas sem venda até esta data. Vendas de balcão não precisam de visita.'}</div>`;
+  }).join('') : `<div class="vazio">${!st.visitas.length ? 'Não há visitas sem venda até esta data. Vendas de balcão não precisam de visita.'
+    : cpf && !st.visitas.some(v => v.cliente_cpf === cpf) ? 'Este cliente não tem visitas sem venda até esta data.'
+    : 'Nenhuma visita corresponde à pesquisa.'}</div>`;
 }
 
 // ─────────────── resumo ───────────────
@@ -222,13 +235,22 @@ export function iniciarRegistroVenda(sessao) {
   });
 
   $('#vv-busca').addEventListener('input', renderVisitas);
-  $('#vd-cliente').addEventListener('change', renderVisitas);
+  $('#vd-cliente').addEventListener('change', () => {
+    // visitas marcadas de outro cliente deixam de valer
+    for (const id of st.visitasSel) {
+      const v = st.visitas.find(x => x.id === id);
+      if (!v || (f.cliente.value && v.cliente_cpf !== f.cliente.value)) st.visitasSel.delete(id);
+    }
+    renderVisitas();
+    atualizarResumo();
+  });
   $('#vv-lista').addEventListener('change', e => {
     const id = Number(e.target.value);
     if (e.target.checked) {
       st.visitasSel.add(id);
       const v = st.visitas.find(x => x.id === id);
-      if (v && !f.cliente.value.trim()) f.cliente.value = v.cliente;
+      // a visita define o cliente da venda
+      if (v && !f.cliente.value) { f.cliente.value = v.cliente_cpf; renderVisitas(); }
     } else st.visitasSel.delete(id);
     atualizarResumo();
   });
@@ -258,7 +280,7 @@ export function iniciarRegistroVenda(sessao) {
       const { venda } = await api.registrarVenda({
         data: f.data.value,
         vendedor_id: Number(f.vendedor_id.value),
-        cliente: f.cliente.value.trim(),
+        cliente: f.cliente.value,
         itens: [...st.itens].map(([produto_id, it]) => ({ produto_id, qtd: it.qtd, preco_unit: it.preco_unit })),
         visitas: [...st.visitasSel],
       });

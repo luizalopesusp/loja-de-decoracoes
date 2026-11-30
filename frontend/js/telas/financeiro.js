@@ -13,7 +13,7 @@ export async function carregarVendas(q) {
   $('#v-stats').innerHTML = [
     stat(fmtBRL(a.valor), 'Valor total das vendas', deltaHTML(a.valor, p.valor), 'positive'),
     stat(fmtInt(a.itens), `Itens vendidos · ${fmtInt(a.pedidos)} pedidos`, deltaHTML(a.itens, p.itens), 'accent'),
-    stat(fmtInt(a.itens_estoque), 'Produtos de estoque vendidos', deltaHTML(a.itens_estoque, p.itens_estoque)),
+    stat(fmtInt(a.itens_estoque), 'Produtos de pronta entrega vendidos', deltaHTML(a.itens_estoque, p.itens_estoque)),
     stat(fmtInt(a.itens_medida), 'Produtos sob medida vendidos', deltaHTML(a.itens_medida, p.itens_medida)),
   ].join('');
 

@@ -138,7 +138,7 @@ CREATE TABLE venda (
     id_venda INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     data_transacao TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     cpf_vendedor VARCHAR(11) NOT NULL,
-    cpf_cliente VARCHAR(11) NOT NULL,
+    cpf_cliente VARCHAR(11),          -- NULL = venda de balcão
     valor_total_produtos NUMERIC(12,2) NOT NULL DEFAULT 0,
     valor_total_servicos NUMERIC(12,2) NOT NULL DEFAULT 0,
     valor_final NUMERIC(12,2) NOT NULL DEFAULT 0,
@@ -174,12 +174,25 @@ CREATE TABLE item_venda (
 );
 
 CREATE TABLE veiculo (
-    placa VARCHAR(10) PRIMARY KEY
+    placa VARCHAR(10) PRIMARY KEY,
+    status VARCHAR(20) NOT NULL DEFAULT 'Ativo',
+    modelo VARCHAR(60) NOT NULL,
+    marca VARCHAR(60) NOT NULL,
+    ano_fabricacao SMALLINT NOT NULL,
+    capacidade_passageiros SMALLINT NOT NULL,
+    data_ultima_revisao DATE,
+    CONSTRAINT chk_veiculo_status
+        CHECK (status IN ('Ativo', 'Inativo', 'Em manutenção')),
+    CONSTRAINT chk_veiculo_ano
+        CHECK (ano_fabricacao BETWEEN 1950 AND 2100),
+    CONSTRAINT chk_veiculo_capacidade
+        CHECK (capacidade_passageiros > 0)
 );
 
 CREATE TABLE visita (
     id_visita INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    id_venda INTEGER NOT NULL,
+    id_venda INTEGER,                 -- NULL até a visita ser ligada a uma venda
+    cpf_cliente VARCHAR(11) NOT NULL,
     tipo VARCHAR(30) NOT NULL,
     data_hora_agendada TIMESTAMP NOT NULL,
     endereco TEXT NOT NULL,
@@ -205,6 +218,8 @@ CREATE TABLE visita (
         CHECK (preco_por_km IS NULL OR preco_por_km >= 0),
     CONSTRAINT fk_visita_venda
         FOREIGN KEY (id_venda) REFERENCES venda(id_venda),
+    CONSTRAINT fk_visita_cliente
+        FOREIGN KEY (cpf_cliente) REFERENCES cliente(cpf),
     CONSTRAINT fk_visita_funcionario
         FOREIGN KEY (cpf_funcionario_designado) REFERENCES funcionario(cpf),
     CONSTRAINT fk_visita_condutor
@@ -220,6 +235,7 @@ CREATE INDEX idx_item_venda_venda ON item_venda(id_venda);
 CREATE INDEX idx_item_venda_produto ON item_venda(id_produto);
 CREATE INDEX idx_visita_data ON visita(data_hora_agendada);
 CREATE INDEX idx_visita_venda ON visita(id_venda);
+CREATE INDEX idx_visita_cliente ON visita(cpf_cliente);
 
 
 CREATE VIEW vw_estoque AS

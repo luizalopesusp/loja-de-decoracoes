@@ -26,7 +26,7 @@
      POST  /estoque/movimentacoes  {produto_id, tipo, qtd, motivo}
            tipo: entrada | saida | ajuste | producao_inicio | producao_fim
      GET   /fornecedores                                       → com contagem de produtos
-     POST  /fornecedores           {nome, cnpj, telefone, email}  (contato opcional)
+     POST  /fornecedores           {nome, cnpj, telefone}
      PUT   /fornecedores/:id
      POST  /produtos               {nome, categoria, fornecedor_id, tipo, unidade, custo, preco,
                                     qtd, qtd_min, qtd_max}
@@ -34,20 +34,26 @@
    VENDAS E AGENDA
      GET   /vendas                 ?limite                    → vendas recentes com itens e visitas
      GET   /visitas/sem-venda      ?ate                       → visitas ainda não ligadas a uma venda
-     POST  /vendas                 {data, vendedor_id, cliente, itens:[{produto_id, qtd, preco_unit}],
-                                    visitas:[id]}
+     POST  /vendas                 {data, vendedor_id, cliente (CPF; vazio = balcão),
+                                    itens:[{produto_id, qtd, preco_unit}], visitas:[id]}
      GET   /agendamentos           ?de&ate
      GET   /disponibilidade        ?tipo(visita|entrega)&data&inicio&fim
-     POST  /agendamentos           {tipo, data, inicio, fim, cliente, endereco,
+     POST  /agendamentos           {tipo, data, inicio, fim, cliente (CPF), endereco,
                                     funcionario_id, veiculo_id|null, obs}
      PATCH /agendamentos/:id       {status}
    CADASTROS
      GET   /funcionarios
-     POST  /funcionarios           {nome, cargo, equipe, vendedor, funcoes[], login, senha}
-     PUT   /funcionarios/:id       (senha vazia mantém a atual; login vazio remove o acesso)
+     POST  /funcionarios           {nome, cpf, cnh, salario, equipe(Vendedor|Costureiro|Instalador|Gestor),
+                                    escala:[{dia 1-7, inicio, fim}], login, senha}
+     PUT   /funcionarios/:id       (CPF não muda; salário/senha vazios mantêm os atuais;
+                                    login vazio remove o acesso)
      GET   /veiculos
-     POST  /veiculos               {modelo, placa, capacidade_kg, status(ativo|manutencao)}
-     PUT   /veiculos/:id
+     POST  /veiculos               {status(Ativo|Inativo|Em manutenção), modelo, marca, placa,
+                                    ano_fabricacao, capacidade_passageiros, data_ultima_revisao}
+     PUT   /veiculos/:id           (placa não muda; só veículos Ativo entram na agenda)
+     GET   /clientes               ?busca
+     POST  /clientes               {nome, cpf, telefone, endereco}
+     PUT   /clientes/:id           (CPF não muda)
    ═══════════════════════════════════════════════════════════════════════════ */
 import { API_BASE, MODO } from './config.js';
 
@@ -132,6 +138,9 @@ export const api = {
   funcionarios:      ()  => http('GET',   '/funcionarios'),
   criarFuncionario:  b   => http('POST',  '/funcionarios', {}, b),
   editarFuncionario: (id, b) => http('PUT', `/funcionarios/${id}`, {}, b),
+  clientes:          q   => http('GET',   '/clientes', q),
+  criarCliente:      b   => http('POST',  '/clientes', {}, b),
+  editarCliente:     (id, b) => http('PUT', `/clientes/${id}`, {}, b),
   veiculos:          ()  => http('GET',   '/veiculos'),
   criarVeiculo:      b   => http('POST',  '/veiculos', {}, b),
   editarVeiculo:     (id, b) => http('PUT', `/veiculos/${id}`, {}, b),

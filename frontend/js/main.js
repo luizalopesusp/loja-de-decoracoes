@@ -14,6 +14,7 @@ import { carregarProdutos, iniciarProdutos } from './telas/produtos.js';
 import { carregarFuncionarios, iniciarFuncionarios } from './telas/funcionarios.js';
 import { carregarVeiculos, iniciarVeiculos } from './telas/veiculos.js';
 import { carregarFornecedores, iniciarFornecedores } from './telas/fornecedores.js';
+import { carregarClientes, iniciarClientes } from './telas/clientes.js';
 import { carregarInicio, iniciarInicio } from './telas/inicio.js';
 
 /** id da <section> → função que carrega a tela (recebe os filtros do form[data-load]). */
@@ -28,6 +29,7 @@ const TELAS = {
   'cad-fornecedores': carregarFornecedores,
   'registrar-venda':  carregarRegistroVenda,
   'agenda':           recarregarAgenda,
+  'cad-clientes':     carregarClientes,
   'cad-funcionarios': carregarFuncionarios,
   'cad-veiculos':     carregarVeiculos,
 };
@@ -128,14 +130,10 @@ function ligarFiltros() {
 function mostrarConexao() {
   const live = conexao.usandoServidor;
   $('#conn').hidden = live;   // no topo, o aviso só aparece quando os dados são simulados
-  const label = live ? 'Conectado ao servidor' : 'Dados simulados';
   const dica = live ? (conexao.banco || '') : (conexao.erro ? `Servidor indisponível: ${conexao.erro}` : 'Modo de demonstração (dados em memória)');
-  for (const [dot, lbl] of [['#conn-dot', '#conn-label'], ['#login-conn-dot', '#login-conn-label']]) {
-    $(dot).classList.toggle('live', live);
-    $(lbl).textContent = label;
-  }
+  $('#conn-dot').classList.toggle('live', live);
+  $('#conn-label').textContent = live ? 'Conectado ao servidor' : 'Dados simulados';
   $('#conn').title = dica;
-  $('#login-conn-label').title = dica;
 }
 
 // ─────────────── login ───────────────
@@ -167,7 +165,7 @@ async function entrar(usuario) {
       definirCategorias(categorias);
       const opts = categorias.map(c => `<option>${esc(c)}</option>`).join('');
       $$('.sel-categoria').forEach(s => s.insertAdjacentHTML('beforeend', opts));
-      $$('.sel-categoria-f').forEach(s => s.innerHTML = opts);
+      $$('.sel-categoria-f').forEach(s => s.innerHTML = `<option value="">Selecione…</option>` + opts);
       categoriasCarregadas = true;
     } catch (e) { toast('Não foi possível carregar as categorias: ' + e.message, true); }
   }
@@ -228,6 +226,7 @@ async function init() {
   iniciarFuncionarios(sessao);
   iniciarVeiculos();
   iniciarFornecedores();
+  iniciarClientes();
   iniciarInicio(sessao);
 
   try {

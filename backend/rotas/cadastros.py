@@ -1,11 +1,11 @@
 """CADASTROS: funcionários, veículos, fornecedores e produtos.
 
-Camada de compatibilidade com o frontend (ids numéricos e campos do modelo antigo):
-  • funcionário: id = CPF como número; equipe ↔ funcao (Venda=Vendedor, Costura=Costureiro,
-    Instalação=Instalador, Gestão=Gestor); cargo = funcao
+Camada de compatibilidade com o frontend (ids numéricos):
+  • funcionário: id = CPF como número; equipe = funcao (Vendedor, Costureiro, Instalador, Gestor)
   • fornecedor : id = CNPJ como número
   • veículo    : id = placa em base 36
-  • produto    : id = id_produto; tipo 'estoque'/'medida' ↔ 'Pronta-entrega'/'Sob medida'
+  • produto    : id = id_produto; tipo 'estoque'/'medida' ↔ 'Pronta-entrega'/'Sob medida';
+                 categoria = coluna produto.categoria
 """
 import re
 
@@ -13,27 +13,33 @@ from flask import Blueprint, request, session
 from werkzeug.security import generate_password_hash
 
 from db import consultar, transacao
-from erros import (ErroAPI, cnpj_de_id, cpf_de_id, id_da_placa, numero, opcao,
+from erros import (ErroAPI, cnpj_de_id, cpf_de_id, data_iso, id_da_placa, inteiro, numero, opcao,
                    placa_do_id, texto)
 from rotas.estoque import ESTOQUE_SQL
+from rotas.financeiro import CATEGORIAS
 
 bp = Blueprint("cadastros", __name__)
 
-EQUIPE_FUNCAO = {"Venda": "Vendedor", "Costura": "Costureiro", "Instalação": "Instalador", "Gestão": "Gestor"}
+EQUIPES = ("Vendedor", "Costureiro", "Instalador", "Gestor")      # = chk_funcionario_funcao
 TIPO_BANCO = {"estoque": "Pronta-entrega", "medida": "Sob medida"}
 LOGIN = re.compile(r"^[a-z0-9._-]{3,40}$")
 PLACA = re.compile(r"^[A-Z]{3}\d[A-Z0-9]\d{2}$")          # sem hífen: ABC1234 ou ABC1D23
+HORA = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 # nunca selecionar senha_hash nem salário aqui: esta consulta vai para o navegador
 FUNCIONARIO_VIEW = """
-    SELECT cpf::bigint AS id, cpf, nome_completo AS nome, funcao AS cargo,
-           CASE funcao WHEN 'Vendedor' THEN 'Venda' WHEN 'Costureiro' THEN 'Costura'
-                       WHEN 'Instalador' THEN 'Instalação' ELSE 'Gestão' END AS equipe,
-           funcao = 'Vendedor' AS vendedor,
-           CASE WHEN funcao IN ('Vendedor', 'Instalador') THEN ARRAY['visita', 'entrega']::text[]
+    SELECT f.cpf::bigint AS id, f.cpf, f.nome_completo AS nome, f.funcao AS cargo,
+           f.funcao AS equipe, f.cnh,
+           f.funcao = 'Vendedor' AS vendedor,
+           CASE WHEN f.funcao IN ('Vendedor', 'Instalador') THEN ARRAY['visita', 'entrega']::text[]
                 ELSE ARRAY[]::text[] END AS funcoes,
-           login, login IS NOT NULL AS tem_acesso
-    FROM funcionario
+           f.login, f.login IS NOT NULL AS tem_acesso,
+           (SELECT COALESCE(json_agg(json_build_object(
+                       'dia', e.dia_semana,
+                       'inicio', to_char(e.hora_inicio, 'HH24:MI'),
+                       'fim', to_char(e.hora_fim, 'HH24:MI')) ORDER BY e.dia_semana, e.hora_inicio), '[]'::json)
+              FROM escala_horaria e WHERE e.cpf_funcionario = f.cpf) AS escala
+    FROM funcionario f
 """
 
 
@@ -41,16 +47,37 @@ FUNCIONARIO_VIEW = """
 
 @bp.get("/funcionarios")
 def funcionarios():
-    return {"funcionarios": consultar(FUNCIONARIO_VIEW + " ORDER BY nome_completo")}
+    return {"funcionarios": consultar(FUNCIONARIO_VIEW + " ORDER BY f.nome_completo")}
+
+
+def _ler_escala(b):
+    """[{dia: 1-7 (1 = segunda), inicio: 'HH:MM', fim: 'HH:MM'}] → lista validada."""
+    escala = b.get("escala") or []
+    if not isinstance(escala, list):
+        raise ErroAPI(400, "Escala horária inválida.")
+    vistos, saida = set(), []
+    for e in escala:
+        dia, ini, fim = (e or {}).get("dia"), (e or {}).get("inicio"), (e or {}).get("fim")
+        if isinstance(dia, bool) or not isinstance(dia, int) or not 1 <= dia <= 7:
+            raise ErroAPI(400, "Escala horária: dia da semana inválido.")
+        if not (isinstance(ini, str) and HORA.match(ini) and isinstance(fim, str) and HORA.match(fim)):
+            raise ErroAPI(400, "Escala horária: use horários no formato HH:MM.")
+        if fim <= ini:
+            raise ErroAPI(400, "Escala horária: o fim do expediente deve ser depois do início.")
+        if (dia, ini) in vistos:
+            raise ErroAPI(400, "Escala horária: horário repetido no mesmo dia.")
+        vistos.add((dia, ini))
+        saida.append((dia, ini, fim))
+    return saida
 
 
 def _ler_funcionario(b, atual=None):
-    equipe = opcao(b, "equipe", "Equipe", tuple(EQUIPE_FUNCAO))
     d = {
         "nome": texto(b, "nome", "Nome", 150),
-        "funcao": EQUIPE_FUNCAO[equipe],
+        "funcao": opcao(b, "equipe", "Equipe", EQUIPES),
         "cnh": texto(b, "cnh", "CNH", 20, obrigatorio=False),
-        "salario": numero(b, "salario", "Salário") if b.get("salario") is not None else None,
+        "salario": numero(b, "salario", "Salário") if b.get("salario") not in (None, "") else None,
+        "escala": _ler_escala(b),
     }
     # acesso ao sistema: login vazio → sem acesso; senha vazia na edição → mantém a atual
     login = (texto(b, "login", "Login", 40, obrigatorio=False) or "").lower() or None
@@ -64,6 +91,13 @@ def _ler_funcionario(b, atual=None):
     d["login"] = login
     d["senha_hash"] = None if not login else generate_password_hash(senha) if senha else atual["senha_hash"]
     return d
+
+
+def _gravar_escala(cur, cpf, escala):
+    cur.execute("DELETE FROM escala_horaria WHERE cpf_funcionario = %s", [cpf])
+    for dia, ini, fim in escala:
+        cur.execute("INSERT INTO escala_horaria (cpf_funcionario, dia_semana, hora_inicio, hora_fim) "
+                    "VALUES (%s, %s, %s, %s)", [cpf, dia, ini, fim])
 
 
 @bp.post("/funcionarios")
@@ -80,12 +114,14 @@ def criar_funcionario():
             INSERT INTO funcionario (cpf, nome_completo, salario, funcao, cnh, login, senha_hash)
             VALUES (%(cpf)s, %(nome)s, %(salario)s, %(funcao)s, %(cnh)s, %(login)s, %(senha_hash)s)
         """, {**d, "cpf": cpf})
-        cur.execute(FUNCIONARIO_VIEW + " WHERE cpf = %s", [cpf])
+        _gravar_escala(cur, cpf, d["escala"])
+        cur.execute(FUNCIONARIO_VIEW + " WHERE f.cpf = %s", [cpf])
         return {"funcionario": cur.fetchone()}, 201
 
 
 @bp.put("/funcionarios/<int:id>")
 def editar_funcionario(id):
+    """O CPF é a chave do funcionário e não muda. Salário vazio mantém o atual."""
     cpf = cpf_de_id(id)
     with transacao() as cur:
         cur.execute("SELECT * FROM funcionario WHERE cpf = %s FOR UPDATE", [cpf])
@@ -97,11 +133,12 @@ def editar_funcionario(id):
             raise ErroAPI(400, "Você não pode remover o seu próprio acesso ao sistema.")
         cur.execute("""
             UPDATE funcionario SET nome_completo = %(nome)s, funcao = %(funcao)s,
-                   salario = COALESCE(%(salario)s, salario), cnh = COALESCE(%(cnh)s, cnh),
+                   salario = COALESCE(%(salario)s, salario), cnh = %(cnh)s,
                    login = %(login)s, senha_hash = %(senha_hash)s
             WHERE cpf = %(cpf)s
         """, {**d, "cpf": cpf})
-        cur.execute(FUNCIONARIO_VIEW + " WHERE cpf = %s", [cpf])
+        _gravar_escala(cur, cpf, d["escala"])
+        cur.execute(FUNCIONARIO_VIEW + " WHERE f.cpf = %s", [cpf])
         f = cur.fetchone()
         if id == session["usuario"]["id"]:   # mantém o nome exibido no topo atualizado
             session["usuario"] = {**session["usuario"], "nome": f["nome"], "nome_completo": f["nome"],
@@ -111,11 +148,19 @@ def editar_funcionario(id):
 
 
 # ─────────────── VEÍCULOS ───────────────
-# O banco só guarda a placa; modelo e capacidade não existem, então voltam valores fixos.
+# Só veículos com status 'Ativo' aparecem na agenda (ver agenda.py).
 
-def _veiculo_view(placa):
-    return {"id": id_da_placa(placa), "placa": placa, "modelo": "Carro",
-            "capacidade_kg": 0, "capacidade": "—", "status": "ativo"}
+STATUS_VEICULO = ("Ativo", "Inativo", "Em manutenção")      # = chk_veiculo_status
+
+VEICULO_VIEW = """
+    SELECT placa, status, modelo, marca, ano_fabricacao, capacidade_passageiros,
+           data_ultima_revisao::text AS data_ultima_revisao
+    FROM veiculo
+"""
+
+
+def _veiculo_view(r):
+    return {**r, "id": id_da_placa(r["placa"])}
 
 
 def _ler_placa(b):
@@ -125,37 +170,66 @@ def _ler_placa(b):
     return placa
 
 
+def _ler_veiculo(b):
+    revisao = b.get("data_ultima_revisao") or None
+    d = {
+        "status": opcao(b, "status", "Status", STATUS_VEICULO),
+        "modelo": texto(b, "modelo", "Modelo", 60),
+        "marca": texto(b, "marca", "Marca", 60),
+        "ano_fabricacao": inteiro(b, "ano_fabricacao", "Ano de fabricação", 1950),
+        "capacidade_passageiros": inteiro(b, "capacidade_passageiros", "Capacidade de passageiros", 1),
+        "data_ultima_revisao": data_iso(revisao, "Data da última revisão") if revisao else None,
+    }
+    if d["ano_fabricacao"] > 2100:
+        raise ErroAPI(400, "Ano de fabricação inválido.")
+    return d
+
+
 @bp.get("/veiculos")
 def veiculos():
-    return {"veiculos": [_veiculo_view(r["placa"]) for r in consultar("SELECT placa FROM veiculo ORDER BY placa")]}
+    return {"veiculos": [_veiculo_view(r) for r in consultar(VEICULO_VIEW + " ORDER BY placa")]}
 
 
 @bp.post("/veiculos")
 def criar_veiculo():
-    placa = _ler_placa(request.get_json(silent=True) or {})
+    b = request.get_json(silent=True) or {}
+    d = {**_ler_veiculo(b), "placa": _ler_placa(b)}
     with transacao() as cur:
-        cur.execute("INSERT INTO veiculo (placa) VALUES (%s)", [placa])
-    return {"veiculo": _veiculo_view(placa)}, 201
+        cur.execute("""
+            INSERT INTO veiculo (placa, status, modelo, marca, ano_fabricacao, capacidade_passageiros,
+                                 data_ultima_revisao)
+            VALUES (%(placa)s, %(status)s, %(modelo)s, %(marca)s, %(ano_fabricacao)s,
+                    %(capacidade_passageiros)s, %(data_ultima_revisao)s)
+        """, d)
+        cur.execute(VEICULO_VIEW + " WHERE placa = %s", [d["placa"]])
+        return {"veiculo": _veiculo_view(cur.fetchone())}, 201
 
 
 @bp.put("/veiculos/<int:id>")
 def editar_veiculo(id):
-    placa = _ler_placa(request.get_json(silent=True) or {})
+    """A placa é a chave do veículo (e está nas visitas), por isso não muda na edição."""
+    d = {**_ler_veiculo(request.get_json(silent=True) or {}), "placa": placa_do_id(id)}
     with transacao() as cur:
-        cur.execute("UPDATE veiculo SET placa = %s WHERE placa = %s", [placa, placa_do_id(id)])
+        cur.execute("""
+            UPDATE veiculo SET status = %(status)s, modelo = %(modelo)s, marca = %(marca)s,
+                   ano_fabricacao = %(ano_fabricacao)s, capacidade_passageiros = %(capacidade_passageiros)s,
+                   data_ultima_revisao = %(data_ultima_revisao)s
+            WHERE placa = %(placa)s
+        """, d)
         if cur.rowcount == 0:
             raise ErroAPI(404, "Veículo não encontrado.")
-    return {"veiculo": _veiculo_view(placa)}
+        cur.execute(VEICULO_VIEW + " WHERE placa = %s", [d["placa"]])
+        return {"veiculo": _veiculo_view(cur.fetchone())}
 
 
 # ─────────────── FORNECEDORES ───────────────
-# O banco não guarda e-mail (volta vazio). CNPJ e telefone são obrigatórios.
+# CNPJ e telefone são obrigatórios.
 
 FORNECEDOR_VIEW = """
     SELECT f.cnpj::bigint AS id,
            substr(f.cnpj, 1, 2) || '.' || substr(f.cnpj, 3, 3) || '.' || substr(f.cnpj, 6, 3) || '/' ||
            substr(f.cnpj, 9, 4) || '-' || substr(f.cnpj, 13, 2) AS cnpj,
-           f.nome, f.telefone, NULL::text AS email,
+           f.nome, f.telefone,
            (SELECT COUNT(*) FROM produto p WHERE p.cnpj_fornecedor = f.cnpj) AS produtos
     FROM fornecedor f
 """
@@ -213,8 +287,7 @@ def editar_fornecedor(id):
 
 
 # ─────────────── PRODUTOS ───────────────
-# A categoria é o próprio tipo (o campo "categoria" enviado pelo front é ignorado), e
-# qtd_min, qtd_max e unidade também (são calculados/derivados em estoque.py).
+# qtd_min, qtd_max e unidade enviados pelo front são ignorados (calculados/derivados em estoque.py).
 
 def _ler_produto(cur, b):
     try:
@@ -230,6 +303,7 @@ def _ler_produto(cur, b):
     return {
         "nome": texto(b, "nome", "Nome", 150),
         "tipo": TIPO_BANCO[opcao(b, "tipo", "Tipo", tuple(TIPO_BANCO))],
+        "categoria": opcao(b, "categoria", "Categoria", CATEGORIAS),
         "preco": numero(b, "preco", "Preço de venda"),
         "custo": numero(b, "custo", "Custo"),
         "cnpj": cnpj,
@@ -248,7 +322,8 @@ def criar_produto():
         medida = d["tipo"] == "Sob medida"
         if not medida and qtd != int(qtd):
             raise ErroAPI(400, "Este produto é vendido em unidades: informe um número inteiro.")
-        cur.execute("INSERT INTO produto (nome, tipo, cnpj_fornecedor) VALUES (%(nome)s, %(tipo)s, %(cnpj)s) "
+        cur.execute("INSERT INTO produto (nome, tipo, categoria, cnpj_fornecedor) "
+                    "VALUES (%(nome)s, %(tipo)s, %(categoria)s, %(cnpj)s) "
                     "RETURNING id_produto", d)
         pid = cur.fetchone()["id_produto"]
         if medida:
@@ -273,7 +348,7 @@ def criar_produto():
 
 @bp.put("/produtos/<int:id>")
 def editar_produto(id):
-    """Altera nome, fornecedor e preço. O saldo só muda por movimentação."""
+    """Altera nome, categoria, fornecedor e preço. O saldo só muda por movimentação."""
     b = request.get_json(silent=True) or {}
     with transacao() as cur:
         cur.execute("SELECT tipo, cnpj_fornecedor FROM produto WHERE id_produto = %s FOR UPDATE", [id])
@@ -287,8 +362,8 @@ def editar_produto(id):
             cur.execute("SELECT 1 FROM compra WHERE id_produto = %s LIMIT 1", [id])
             if cur.fetchone():
                 raise ErroAPI(409, "Este produto já tem compras registradas: o fornecedor não pode ser trocado.")
-        cur.execute("UPDATE produto SET nome = %s, cnpj_fornecedor = %s WHERE id_produto = %s",
-                    [d["nome"], d["cnpj"], id])
+        cur.execute("UPDATE produto SET nome = %s, categoria = %s, cnpj_fornecedor = %s WHERE id_produto = %s",
+                    [d["nome"], d["categoria"], d["cnpj"], id])
         if d["tipo"] == "Sob medida":
             cur.execute("UPDATE produto_sob_medida SET preco_por_metro = %s WHERE id_produto = %s", [d["preco"], id])
         else:

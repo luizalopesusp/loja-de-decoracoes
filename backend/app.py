@@ -28,6 +28,7 @@ MENSAGENS_RESTRICAO = {
     "fk_visita_condutor": "Esta CNH consta em visitas já registradas e não pode ser alterada.",
     "fk_visita_funcionario": "Este funcionário tem visitas registradas.",
     "fk_venda_cliente": "Este cliente tem vendas registradas.",
+    "fk_visita_cliente": "Este cliente tem visitas registradas.",
     "fk_venda_vendedor": "Este funcionário tem vendas registradas.",
     "chk_pronta_entrega_estoque": "Estoque insuficiente.",
     "chk_sob_medida_estoque": "Estoque insuficiente.",

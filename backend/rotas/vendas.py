@@ -1,9 +1,10 @@
 """REGISTRAR VENDA: grava a venda com seus itens e baixa o estoque.
 
 Camada de compatibilidade:
-  • o cliente vem como texto (nome ou CPF) e é resolvido para um cliente cadastrado;
+  • o cliente vem como texto (CPF ou nome) e é resolvido para um cliente cadastrado;
+    vazio = venda de balcão (venda.cpf_cliente NULL);
   • produto sob medida sem `metragem` no corpo: a quantidade é tratada como metros;
-  • visitas agora nascem de uma venda (ver agenda.py), por isso não há mais "visitas sem venda".
+  • a visita é agendada antes da venda (visita.id_venda NULL) e ligada a ela aqui, ao registrar.
 """
 import re
 from datetime import date
@@ -11,12 +12,12 @@ from datetime import date
 from flask import Blueprint, request
 
 from db import consultar, transacao
-from erros import ErroAPI, cpf_de_id, data_iso
+from erros import ErroAPI, cpf_de_id, data_iso, texto
 
 bp = Blueprint("vendas", __name__)
 
 VENDA_VIEW = """
-    SELECT v.id_venda AS id, v.data_transacao::date AS data, c.nome_completo AS cliente,
+    SELECT v.id_venda AS id, v.data_transacao::date AS data, c.nome_completo AS cliente, v.cpf_cliente,
            f.cpf::bigint AS vendedor_id, f.nome_completo AS vendedor, v.valor_final AS total,
            (SELECT COALESCE(json_agg(json_build_object(
                         'produto', p.nome, 'qtd', m.qtd,
@@ -35,9 +36,24 @@ VENDA_VIEW = """
               JOIN funcionario fa ON fa.cpf = a.cpf_funcionario_designado
               WHERE a.id_venda = v.id_venda AND a.status <> 'Cancelado') AS visitas
     FROM venda v
-    JOIN cliente c     ON c.cpf = v.cpf_cliente
-    JOIN funcionario f ON f.cpf = v.cpf_vendedor
+    LEFT JOIN cliente c ON c.cpf = v.cpf_cliente
+    JOIN funcionario f  ON f.cpf = v.cpf_vendedor
 """
+
+
+def recalcular_venda(cur, id_venda):
+    """Serviços = soma das visitas não canceladas (duração × preço/hora + km × preço/km)."""
+    cur.execute("""
+        UPDATE venda ve
+           SET valor_total_servicos = s.total,
+               valor_final = ve.valor_total_produtos + s.total
+          FROM (SELECT COALESCE(SUM(ROUND(
+                         COALESCE(v.duracao_minutos, 0) / 60.0 * COALESCE(v.preco_por_hora, 0)
+                         + COALESCE(v.distancia_km, 0) * COALESCE(v.preco_por_km, 0), 2)), 0) AS total
+                  FROM visita v
+                 WHERE v.id_venda = %s AND v.status <> 'Cancelado') s
+         WHERE ve.id_venda = %s
+    """, [id_venda, id_venda])
 
 
 def resolver_cliente(cur, valor):
@@ -66,28 +82,59 @@ def resolver_cliente(cur, valor):
     raise ErroAPI(409, f"Mais de um cliente corresponde a “{v}” ({nomes}). Digite o nome completo ou o CPF.")
 
 
+# ─────────────── CLIENTES ───────────────
+# O endereço é guardado num texto só (endereco_completo). A tela de cadastro monta esse texto
+# a partir de rua, número, bairro e cidade.
+
+CLIENTE_VIEW = """
+    SELECT c.cpf::bigint AS id, c.cpf, c.nome_completo AS nome, c.telefone,
+           c.endereco_completo AS endereco,
+           (SELECT COUNT(*) FROM venda v WHERE v.cpf_cliente = c.cpf) AS vendas
+    FROM cliente c
+"""
+
+
 @bp.get("/clientes")
 def listar_clientes():
     busca = (request.args.get("busca") or "").strip()
-    return {"clientes": consultar("""
-        SELECT cpf, nome_completo AS nome, telefone, endereco_completo AS endereco
-        FROM cliente
-        WHERE %(b)s = '' OR cpf = %(b)s OR position(lower(%(b)s) in lower(nome_completo)) > 0
-        ORDER BY nome_completo LIMIT 50
+    return {"clientes": consultar(CLIENTE_VIEW + """
+        WHERE %(b)s = '' OR c.cpf = %(b)s OR position(lower(%(b)s) in lower(c.nome_completo)) > 0
+        ORDER BY c.nome_completo
     """, {"b": busca})}
+
+
+def _ler_cliente(b):
+    return {"nome": texto(b, "nome", "Nome", 150),
+            "telefone": texto(b, "telefone", "Telefone", 20),
+            "endereco": texto(b, "endereco", "Endereço", 500)}
 
 
 @bp.post("/clientes")
 def criar_cliente():
     b = request.get_json(silent=True) or {}
     cpf = re.sub(r"\D", "", str(b.get("cpf") or ""))
-    nome, tel, end = (str(b.get(k) or "").strip() for k in ("nome", "telefone", "endereco"))
-    if len(cpf) != 11 or not (nome and tel and end):
-        raise ErroAPI(400, "Informe CPF (11 dígitos), nome, telefone e endereço do cliente.")
+    if len(cpf) != 11:
+        raise ErroAPI(400, "Informe o CPF do cliente (11 dígitos).")
+    d = {**_ler_cliente(b), "cpf": cpf}
     with transacao() as cur:
         cur.execute("""INSERT INTO cliente (cpf, nome_completo, telefone, endereco_completo)
-                       VALUES (%s, %s, %s, %s)""", [cpf, nome, tel, end])
-    return {"cliente": {"cpf": cpf, "nome": nome, "telefone": tel, "endereco": end}}, 201
+                       VALUES (%(cpf)s, %(nome)s, %(telefone)s, %(endereco)s)""", d)
+        cur.execute(CLIENTE_VIEW + " WHERE c.cpf = %s", [cpf])
+        return {"cliente": cur.fetchone()}, 201
+
+
+@bp.put("/clientes/<int:id>")
+def editar_cliente(id):
+    """O CPF é a chave do cliente e não muda."""
+    d = {**_ler_cliente(request.get_json(silent=True) or {}), "cpf": cpf_de_id(id)}
+    with transacao() as cur:
+        cur.execute("""UPDATE cliente SET nome_completo = %(nome)s, telefone = %(telefone)s,
+                              endereco_completo = %(endereco)s
+                       WHERE cpf = %(cpf)s""", d)
+        if cur.rowcount == 0:
+            raise ErroAPI(404, "Cliente não encontrado.")
+        cur.execute(CLIENTE_VIEW + " WHERE c.cpf = %s", [d["cpf"]])
+        return {"cliente": cur.fetchone()}
 
 
 @bp.get("/vendas")
@@ -99,10 +146,30 @@ def listar():
     return {"vendas": consultar(VENDA_VIEW + " ORDER BY v.data_transacao DESC, v.id_venda DESC LIMIT %s", [limite])}
 
 
+VISITA_LIVRE_VIEW = """
+    SELECT a.id_visita AS id, a.data_hora_agendada::date AS data,
+           to_char(a.data_hora_agendada, 'HH24:MI') AS inicio,
+           to_char(a.data_hora_agendada + COALESCE(a.duracao_minutos, 60) * interval '1 minute', 'HH24:MI') AS fim,
+           CASE a.tipo WHEN 'Entrega' THEN 'entrega' ELSE 'visita' END AS tipo,
+           c.cpf::bigint AS cliente_id, c.cpf AS cliente_cpf, c.nome_completo AS cliente,
+           a.endereco, f.nome_completo AS funcionario,
+           CASE a.status WHEN 'Concluído' THEN 'concluido' ELSE 'pendente' END AS status
+    FROM visita a
+    JOIN cliente c     ON c.cpf = a.cpf_cliente
+    JOIN funcionario f ON f.cpf = a.cpf_funcionario_designado
+    WHERE a.id_venda IS NULL AND a.status <> 'Cancelado'
+"""
+
+
 @bp.get("/visitas/sem-venda")
 def visitas_sem_venda():
-    """No modelo novo toda visita já nasce ligada a uma venda: nunca há visita sem venda."""
-    return {"visitas": []}
+    """Visitas agendadas que ainda não foram ligadas a uma venda (até a data `ate`)."""
+    q = request.args
+    ate = data_iso(q["ate"], "Data") if q.get("ate") else None
+    return {"visitas": consultar(VISITA_LIVRE_VIEW + """
+          AND (%(ate)s::date IS NULL OR a.data_hora_agendada < %(ate)s::date + 1)
+        ORDER BY a.data_hora_agendada DESC, a.id_visita DESC
+    """, {"ate": ate})}
 
 
 def _ler_itens(b):
@@ -130,9 +197,10 @@ def registrar():
     data = data_iso(b.get("data"), "Data da venda")
     if data > date.today().isoformat():
         raise ErroAPI(400, "A data da venda não pode estar no futuro.")
-    if b.get("visitas"):
-        raise ErroAPI(400, "Visitas não são mais ligadas a uma venda já existente: toda visita é agendada "
-                           "a partir de uma venda (tela Visitas e entregas).")
+    visitas = b.get("visitas") or []
+    if not isinstance(visitas, list) or any(isinstance(x, bool) or not isinstance(x, int) for x in visitas):
+        raise ErroAPI(400, "Lista de visitas inválida.")
+    visitas = sorted(set(visitas))
     itens = _ler_itens(b)
     try:
         cpf_vendedor = cpf_de_id(b.get("vendedor_id"))
@@ -140,7 +208,29 @@ def registrar():
         raise ErroAPI(400, "Selecione um vendedor válido.")
 
     with transacao() as cur:
-        cpf_cliente = resolver_cliente(cur, b.get("cliente"))
+        cpf_cliente = resolver_cliente(cur, b["cliente"]) if (b.get("cliente") or "").strip() else None
+
+        # visitas escolhidas: ainda sem venda, não canceladas e todas do mesmo cliente da venda
+        if visitas:
+            cur.execute("""SELECT id_visita, id_venda, status, cpf_cliente, data_hora_agendada::date AS data
+                           FROM visita WHERE id_visita = ANY(%s) ORDER BY id_visita FOR UPDATE""", [visitas])
+            achadas = cur.fetchall()
+            if len(achadas) != len(visitas):
+                raise ErroAPI(404, "Visita não encontrada.")
+            if any(a["id_venda"] is not None for a in achadas):
+                raise ErroAPI(409, "Uma das visitas escolhidas já está ligada a outra venda.")
+            if any(a["status"] == "Cancelado" for a in achadas):
+                raise ErroAPI(409, "Visitas canceladas não podem ser ligadas a uma venda.")
+            if any(a["data"] > data for a in achadas):   # datas chegam como texto AAAA-MM-DD (db.py)
+                raise ErroAPI(409, "Só é possível ligar visitas feitas até a data da venda.")
+            clientes = {a["cpf_cliente"] for a in achadas}
+            if len(clientes) > 1:
+                raise ErroAPI(409, "As visitas escolhidas são de clientes diferentes.")
+            if cpf_cliente is None:
+                cpf_cliente = clientes.pop()
+            elif cpf_cliente not in clientes:
+                raise ErroAPI(409, "As visitas escolhidas são de outro cliente.")
+
         cur.execute("SELECT 1 FROM funcionario WHERE cpf = %s AND funcao = 'Vendedor'", [cpf_vendedor])
         if not cur.fetchone():
             raise ErroAPI(400, "Selecione um vendedor válido.")
@@ -195,6 +285,11 @@ def registrar():
                 cur.execute("""UPDATE produto_pronta_entrega
                                SET quantidade_estoque = quantidade_estoque - %s
                                WHERE id_produto = %s""", [qtd, p["id_produto"]])
+
+        if visitas:
+            cur.execute("UPDATE visita SET id_venda = %s, status = 'Concluído' WHERE id_visita = ANY(%s)",
+                        [venda_id, visitas])
+            recalcular_venda(cur, venda_id)
 
         cur.execute(VENDA_VIEW + " WHERE v.id_venda = %s", [venda_id])
         return {"venda": cur.fetchone()}, 201

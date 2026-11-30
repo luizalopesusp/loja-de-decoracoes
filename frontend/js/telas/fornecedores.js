@@ -1,5 +1,5 @@
 /* Tela CADASTRAR FORNECEDOR (Controle de estoque): empresas que fornecem os
-   produtos. Só o nome é obrigatório; CNPJ, telefone e e-mail são opcionais. */
+   produtos. Nome, CNPJ e telefone são obrigatórios. */
 import { api } from '../api.js';
 import { $, esc, fmtInt, formData, emptyRow, toast, validarForm } from '../utils.js';
 import { controleCadastro, salvando } from './cadastro-base.js';
@@ -40,7 +40,7 @@ function renderLista() {
   $('#cfo-tbody').innerHTML = lista.length ? lista.map(f => `
     <tr class="${ctl.id === f.id ? 'selecionada' : ''}">
       <td><b>${esc(f.nome)}</b><span class="sub">${f.cnpj ? `CNPJ ${esc(f.cnpj)}` : 'CNPJ não informado'}</span></td>
-      <td>${f.telefone ? esc(f.telefone) : '<span class="muted">—</span>'}${f.email ? `<span class="sub">${esc(f.email)}</span>` : ''}</td>
+      <td>${f.telefone ? esc(f.telefone) : '<span class="muted">—</span>'}</td>
       <td class="right">${fmtInt(f.produtos)}</td>
       <td class="acoes"><button type="button" class="btn btn-ghost btn-sm" data-editar="${f.id}">Editar</button></td>
     </tr>`).join('') : emptyRow(4, fornecedores.length ? 'Nenhum fornecedor corresponde à busca.' : 'Nenhum fornecedor cadastrado.');
@@ -65,12 +65,11 @@ export function iniciarFornecedores() {
     e.preventDefault();
     if (!validarForm(f)) return;
     const d = formData(f);
-    const corpo = { nome: d.nome.trim(), cnpj: d.cnpj.trim(), telefone: d.telefone.trim(), email: d.email.trim() };
+    const corpo = { nome: d.nome.trim(), cnpj: d.cnpj.trim(), telefone: d.telefone.trim() };
     if (corpo.cnpj && !cnpjValido(corpo.cnpj)) {
       f.cnpj.classList.add('invalido'); f.cnpj.focus();
       return toast('CNPJ inválido. Confira os 14 dígitos.', true);
     }
-    if (corpo.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(corpo.email)) { f.email.focus(); return toast('E-mail inválido.', true); }
     try {
       await salvando($('#cfo-salvar'), async () => {
         if (ctl.id) { await api.editarFornecedor(ctl.id, corpo); toast(`${corpo.nome} atualizado`); }

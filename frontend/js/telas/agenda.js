@@ -14,6 +14,18 @@ const STATUS = {
 };
 const cal = { ano: new Date().getFullYear(), mes: new Date().getMonth(), selecionado: null, eventos: [] };
 
+let clientes = [];
+
+/** Lista de clientes do formulário (o endereço do cliente é sugerido ao escolher). */
+async function carregarClientesAgenda() {
+  clientes = (await api.clientes({})).clientes;
+  const sel = $('#ag-cliente');
+  const atual = sel.value;
+  sel.innerHTML = `<option value="">Selecione…</option>` +
+    clientes.map(c => `<option value="${esc(c.cpf)}">${esc(c.nome)}</option>`).join('');
+  if (clientes.some(c => c.cpf === atual)) sel.value = atual;
+}
+
 export async function carregarAgenda() {
   const de = iso(new Date(cal.ano, cal.mes, 1));
   const ate = iso(new Date(cal.ano, cal.mes + 1, 0));
@@ -105,19 +117,22 @@ export async function atualizarDisponibilidade() {
     : `<span class="badge badge-yellow" title="${esc(x.motivo)}">Ocupado</span>`)).join('');
   $('#av-veic').innerHTML = r.veiculos.map(x => item(x,
     x.disponivel ? '<span class="badge badge-green">Disponível</span>'
-    : x.status === 'manutencao' ? '<span class="badge badge-red">Manutenção</span>'
     : `<span class="badge badge-blue" title="${esc(x.motivo)}">Em uso</span>`)).join('');
 }
 
 /** Recarrega calendário e disponibilidade (usado pela navegação). */
 export async function recarregarAgenda() {
-  await carregarAgenda();
+  await Promise.all([carregarAgenda(), carregarClientesAgenda()]);
   await atualizarDisponibilidade();
 }
 
 /** Liga os eventos da tela (chamado uma vez pelo main.js). */
 export function iniciarAgenda() {
   $('#ag-data').value = HOJE;
+  $('#ag-cliente').addEventListener('change', e => {
+    const c = clientes.find(x => x.cpf === e.target.value);
+    if (c) $('#ag-endereco').value = c.endereco;
+  });
 
   $('#ag-form').addEventListener('input', e => {
     if (['tipo', 'data', 'inicio', 'fim'].includes(e.target.name)) comCarregamento(null, atualizarDisponibilidade);
@@ -130,7 +145,7 @@ export function iniciarAgenda() {
     try {
       await api.agendar({
         tipo: d.tipo, data: d.data, inicio: d.inicio, fim: d.fim,
-        cliente: d.cliente.trim(), endereco: d.endereco.trim(),
+        cliente: d.cliente, endereco: d.endereco.trim(),
         funcionario_id: Number(d.funcionario_id),
         veiculo_id: d.veiculo_id ? Number(d.veiculo_id) : null,
         obs: d.obs.trim(),

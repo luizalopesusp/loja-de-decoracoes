@@ -6,8 +6,8 @@ from erros import exigir_periodo, opcional, periodo_anterior
 
 bp = Blueprint("financeiro", __name__)
 
-# No schema novo não existe tabela de categoria: a categoria é o próprio tipo do produto.
-CATEGORIAS = ("Pronta-entrega", "Sob medida")
+# Categoria (o que é o produto) ≠ tipo (Pronta-entrega / Sob medida). Mesmos valores de chk_produto_categoria.
+CATEGORIAS = ("Móveis", "Acabamentos", "Iluminação", "Decoração")
 
 # Itens vendidos no período, com quantidade, valor e custo já calculados.
 #  - qtd   : metros (sob medida = quantidade × metragem) ou unidades (pronta-entrega)
@@ -18,7 +18,7 @@ LINHAS = """
     SELECT v.id_venda AS venda_id, v.cpf_vendedor,
            p.id_produto AS produto_id, p.nome,
            CASE WHEN p.tipo = 'Sob medida' THEN 'medida' ELSE 'estoque' END AS tipo,
-           p.tipo AS categoria,
+           p.categoria,
            CASE WHEN p.tipo = 'Sob medida' THEN 'metro' ELSE 'unidade' END AS unidade,
            f.nome AS fornecedor,
            m.qtd,
@@ -42,7 +42,7 @@ LINHAS = """
     WHERE v.data_transacao >= %(de)s::date
       AND v.data_transacao <  %(ate)s::date + 1
       AND (%(tipo)s::text      IS NULL OR (CASE WHEN p.tipo = 'Sob medida' THEN 'medida' ELSE 'estoque' END) = %(tipo)s)
-      AND (%(categoria)s::text IS NULL OR p.tipo = %(categoria)s)
+      AND (%(categoria)s::text IS NULL OR p.categoria = %(categoria)s)
 """
 
 POR_PRODUTO = f"""
@@ -142,10 +142,10 @@ def lucro():
         SELECT c.nome AS categoria,
                COALESCE(SUM(l.valor), 0) AS receita,
                COALESCE(SUM(l.custo), 0) AS custo
-        FROM (VALUES ('Pronta-entrega'), ('Sob medida')) AS c(nome)
+        FROM unnest(%(categorias)s::text[]) AS c(nome)
         LEFT JOIN linhas l ON l.categoria = c.nome
         GROUP BY c.nome
-    """, f)
+    """, {**f, "categorias": list(CATEGORIAS)})
     for c in por_categoria:
         c["lucro"] = c["receita"] - c["custo"]
         c["margem"] = c["lucro"] / c["receita"] if c["receita"] else 0

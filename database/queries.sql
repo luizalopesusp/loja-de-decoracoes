@@ -152,7 +152,7 @@ WHERE e.dia_semana = EXTRACT(ISODOW FROM %(data_agendamento)s::DATE)
 ORDER BY f.nome_completo, e.hora_inicio;
 
 -- 06.2. Consultar compromissos não cancelados do dia.
-SELECT id_visita, id_venda, tipo, data_hora_agendada, endereco, status,
+SELECT id_visita, id_venda, cpf_cliente, tipo, data_hora_agendada, endereco, status,
        cpf_funcionario_designado, cnh_condutor, placa_veiculo, duracao_minutos
 FROM visita
 WHERE data_hora_agendada >= %(data_agendamento)s::DATE
@@ -161,7 +161,8 @@ WHERE data_hora_agendada >= %(data_agendamento)s::DATE
 ORDER BY data_hora_agendada, id_visita;
 
 -- 06.3. Consultar veículos cadastrados.
-SELECT placa FROM veiculo ORDER BY placa;
+SELECT placa, status, modelo, marca, ano_fabricacao, capacidade_passageiros, data_ultima_revisao
+FROM veiculo ORDER BY placa;
 
 -- 07. Detalhar vendas por produto no período.
 SELECT p.id_produto, p.nome, p.tipo, p.categoria,
@@ -192,7 +193,7 @@ SELECT v.id_venda, v.data_transacao, c.cpf AS cpf_cliente,
        v.valor_total_produtos, v.valor_total_servicos, v.valor_final,
        (SELECT COUNT(*) FROM visita a WHERE a.id_venda = v.id_venda) AS total_visitas
 FROM venda v
-JOIN cliente c ON c.cpf = v.cpf_cliente
+LEFT JOIN cliente c ON c.cpf = v.cpf_cliente   -- NULL = venda de balcão
 JOIN funcionario f ON f.cpf = v.cpf_vendedor
 ORDER BY v.data_transacao DESC, v.id_venda DESC
 LIMIT %(limite)s;
@@ -228,8 +229,7 @@ SELECT a.id_visita, a.id_venda, a.tipo, a.data_hora_agendada, a.endereco,
        a.cnh_condutor, d.nome_completo AS condutor, a.placa_veiculo,
        a.duracao_minutos, a.preco_por_hora, a.distancia_km, a.preco_por_km
 FROM visita a
-JOIN venda v ON v.id_venda = a.id_venda
-JOIN cliente c ON c.cpf = v.cpf_cliente
+JOIN cliente c ON c.cpf = a.cpf_cliente
 JOIN funcionario f ON f.cpf = a.cpf_funcionario_designado
 JOIN funcionario d ON d.cnh = a.cnh_condutor
 WHERE a.data_hora_agendada >= %(data_inicio)s

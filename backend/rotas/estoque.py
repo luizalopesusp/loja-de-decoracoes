@@ -36,7 +36,7 @@ ESTOQUE_SQL = """
         GROUP BY id_produto
     ), base AS (
         SELECT e.id_produto AS id, e.nome,
-               e.tipo AS categoria,
+               e.categoria,
                CASE WHEN e.tipo = 'Sob medida' THEN 'medida' ELSE 'estoque' END AS tipo,
                e.unidade,
                e.cnpj_fornecedor::bigint AS fornecedor_id, e.fornecedor,
@@ -77,11 +77,11 @@ MOVIMENTACOES_SQL = """
                'saida',
                m.qtd,
                -m.qtd,
-               'Venda #' || v.id_venda || ' · ' || cl.nome_completo,
+               'Venda #' || v.id_venda || ' · ' || COALESCE(cl.nome_completo, 'Balcão'),
                v.data_transacao, 1, i.id_item
         FROM item_venda i
         JOIN venda v     ON v.id_venda = i.id_venda
-        JOIN cliente cl  ON cl.cpf = v.cpf_cliente
+        LEFT JOIN cliente cl ON cl.cpf = v.cpf_cliente
         JOIN produto p   ON p.id_produto = i.id_produto
         CROSS JOIN LATERAL (
             SELECT CASE WHEN p.tipo = 'Sob medida'

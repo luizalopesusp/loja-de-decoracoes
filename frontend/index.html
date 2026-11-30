@@ -60,7 +60,6 @@
       <div class="login-dica">
         Acesso de demonstração: <code>admin</code> / <code>admin123</code>
       </div>
-      <div class="login-conexao"><span class="dot" id="login-conn-dot"></span><span id="login-conn-label">Verificando servidor…</span></div>
     </form>
   </main>
 </div>
@@ -144,6 +143,10 @@
       <div class="menu-grupo">
         <button class="menu-btn" type="button" aria-expanded="false">Cadastros<svg class="chev" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg></button>
         <div class="menu-drop">
+          <a href="#cad-clientes" data-section="cad-clientes">
+            <span class="menu-ico"><svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+            <span><b>Clientes</b><small>Nome, CPF, telefone e endereço</small></span>
+          </a>
           <a href="#cad-funcionarios" data-section="cad-funcionarios">
             <span class="menu-ico"><svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg></span>
             <span><b>Funcionários</b><small>Equipe, funções e acesso ao sistema</small></span>
@@ -234,8 +237,8 @@
       <span class="filter-label">Mês</span>
       <select name="mes" class="f-mes" aria-label="Mês" required></select>
       <select name="tipo">
-        <option value="">Estoque e sob medida</option>
-        <option value="estoque">Somente estoque</option>
+        <option value="">Pronta entrega e sob medida</option>
+        <option value="estoque">Somente pronta entrega</option>
         <option value="medida">Somente sob medida</option>
       </select>
       <select name="categoria" class="sel-categoria"><option value="">Todas as categorias</option></select>
@@ -292,8 +295,8 @@
       <span class="filter-label">Mês</span>
       <select name="mes" class="f-mes" aria-label="Mês" required></select>
       <select name="tipo">
-        <option value="">Estoque e sob medida</option>
-        <option value="estoque">Somente estoque</option>
+        <option value="">Pronta entrega e sob medida</option>
+        <option value="estoque">Somente pronta entrega</option>
         <option value="medida">Somente sob medida</option>
       </select>
       <select name="categoria" class="sel-categoria"><option value="">Todas as categorias</option></select>
@@ -338,10 +341,10 @@
       <select name="mes" class="f-mes" aria-label="Mês" required></select>
       <select name="equipe">
         <option value="">Todas as equipes</option>
-        <option>Venda</option>
-        <option>Costura</option>
-        <option>Instalação</option>
-        <option>Gestão</option>
+        <option>Vendedor</option>
+        <option>Costureiro</option>
+        <option>Instalador</option>
+        <option>Gestor</option>
       </select>
       <button class="btn btn-primary">Consultar</button>
     </form>
@@ -363,8 +366,8 @@
     <form class="filters" data-load="estoque" data-auto>
       <input type="text" name="busca" placeholder="Buscar produto…">
       <select name="tipo">
-        <option value="">Estoque e sob medida</option>
-        <option value="estoque">Somente estoque</option>
+        <option value="">Pronta entrega e sob medida</option>
+        <option value="estoque">Somente pronta entrega</option>
         <option value="medida">Somente sob medida</option>
       </select>
       <select name="categoria" class="sel-categoria"><option value="">Todas as categorias</option></select>
@@ -396,7 +399,6 @@
       <div>
         <div class="section-eyebrow">Controle de estoque</div>
         <h1>Cadastro de produtos</h1>
-        <p>Inclua produtos no estoque e ajuste preços, fornecedores e limites de quantidade</p>
       </div>
     </div>
 
@@ -428,14 +430,14 @@
           <div class="form-row">
             <span class="form-label">Tipo</span>
             <div class="seg">
-              <label><input type="radio" name="tipo" value="estoque" checked><span>Estoque</span></label>
+              <label><input type="radio" name="tipo" value="estoque" checked><span>Pronta entrega</span></label>
               <label><input type="radio" name="tipo" value="medida"><span>Sob medida</span></label>
             </div>
           </div>
           <div class="form-row-2">
             <div class="form-row">
               <label class="form-label" for="cp-categoria-f">Categoria</label>
-              <select id="cp-categoria-f" name="categoria" class="sel-categoria-f" required></select>
+              <select id="cp-categoria-f" name="categoria" class="sel-categoria-f" required><option value="">Selecione…</option></select>
             </div>
             <div class="form-row">
               <label class="form-label" for="cp-unidade">Unidade</label>
@@ -498,7 +500,7 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Fornecedor</th><th>Contato</th><th class="right">Produtos</th><th></th></tr></thead>
+            <thead><tr><th>Fornecedor</th><th>Telefone</th><th class="right">Produtos</th><th></th></tr></thead>
             <tbody id="cfo-tbody"></tbody>
           </table>
         </div>
@@ -513,18 +515,12 @@
             <input type="text" id="cfo-nome" name="nome" maxlength="120" required>
           </div>
           <div class="form-row">
-            <label class="form-label" for="cfo-cnpj">CNPJ <span class="opcional">opcional</span></label>
-            <input type="text" id="cfo-cnpj" name="cnpj" maxlength="18" inputmode="numeric" placeholder="00.000.000/0000-00">
+            <label class="form-label" for="cfo-cnpj">CNPJ</label>
+            <input type="text" id="cfo-cnpj" name="cnpj" maxlength="18" inputmode="numeric" placeholder="00.000.000/0000-00" required>
           </div>
-          <div class="form-row-2">
-            <div class="form-row">
-              <label class="form-label" for="cfo-tel">Telefone <span class="opcional">opcional</span></label>
-              <input type="text" id="cfo-tel" name="telefone" maxlength="20" inputmode="tel" placeholder="(11) 0000-0000">
-            </div>
-            <div class="form-row">
-              <label class="form-label" for="cfo-email">E-mail <span class="opcional">opcional</span></label>
-              <input type="text" id="cfo-email" name="email" maxlength="120" inputmode="email" placeholder="contato@empresa.com.br">
-            </div>
+          <div class="form-row">
+            <label class="form-label" for="cfo-tel">Telefone</label>
+            <input type="text" id="cfo-tel" name="telefone" maxlength="20" inputmode="tel" placeholder="(11) 0000-0000" required>
           </div>
         </div>
         <div class="card-footer">
@@ -558,8 +554,8 @@
               <select id="vd-vendedor" name="vendedor_id" required></select>
             </div>
             <div class="form-row">
-              <label class="form-label" for="vd-cliente">Cliente</label>
-              <input type="text" id="vd-cliente" name="cliente" maxlength="120" placeholder="Opcional em vendas de balcão">
+              <label class="form-label" for="vd-cliente">Cliente <span class="opcional">opcional</span></label>
+              <select id="vd-cliente" name="cliente"><option value="">Venda de balcão (sem cliente)</option></select>
             </div>
           </div>
         </div>
@@ -589,9 +585,9 @@
         </div>
 
         <div class="card">
-          <div class="card-header"><span class="passo">3</span>Visitas realizadas <span class="note">visitas dos últimos 90 dias ainda sem venda</span></div>
+          <div class="card-header"><span class="passo">3</span>Visitas realizadas <span class="note">visitas agendadas que ainda não estão em nenhuma venda</span></div>
           <div class="card-body">
-            <input type="search" id="vv-busca" placeholder="Filtrar por cliente ou funcionário…" aria-label="Filtrar visitas">
+            <input type="search" id="vv-busca" placeholder="Pesquisar visita por cliente, endereço, funcionário ou data…" aria-label="Pesquisar visitas">
             <div class="visitas-lista" id="vv-lista"></div>
           </div>
         </div>
@@ -630,7 +626,6 @@
       <div>
         <div class="section-eyebrow">Vendas e agenda</div>
         <h1>Visitas e entregas</h1>
-        <p>Agende atribuindo funcionários e veículos conforme a disponibilidade no horário escolhido</p>
       </div>
       <a class="btn btn-secondary" href="#registrar-venda">Registrar venda</a>
     </div>
@@ -695,7 +690,7 @@
             </div>
             <div class="form-row">
               <label class="form-label" for="ag-cliente">Cliente</label>
-              <input type="text" id="ag-cliente" name="cliente" placeholder="Nome do cliente" required>
+              <select id="ag-cliente" name="cliente" required><option value="">Selecione…</option></select>
             </div>
             <div class="form-row">
               <label class="form-label" for="ag-endereco">Endereço</label>
@@ -731,6 +726,77 @@
     </div>
   </section>
 
+  <!-- ═════════════ CADASTROS · CLIENTES ═════════════ -->
+  <section id="cad-clientes">
+    <div class="section-header">
+      <div>
+        <div class="section-eyebrow">Cadastros</div>
+        <h1>Clientes</h1>
+      </div>
+    </div>
+
+    <div class="cadastro-layout">
+      <div>
+        <div class="filters filters-compactos">
+          <input type="search" id="ccl-busca" placeholder="Buscar por nome, CPF ou endereço…" aria-label="Buscar cliente">
+          <span class="filtro-total" id="ccl-total"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Cliente</th><th>Telefone</th><th>Endereço</th><th class="right">Vendas</th><th></th></tr></thead>
+            <tbody id="ccl-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <form class="card card-form" id="ccl-form" autocomplete="off" novalidate>
+        <div class="card-header"><span id="ccl-titulo">Novo cliente</span><span class="badge badge-blue" id="ccl-editando" hidden>Editando</span></div>
+        <div class="card-body">
+          <input type="hidden" name="id">
+          <div class="form-row">
+            <label class="form-label" for="ccl-nome">Nome completo</label>
+            <input type="text" id="ccl-nome" name="nome" maxlength="150" required>
+          </div>
+          <div class="form-row-2">
+            <div class="form-row">
+              <label class="form-label" for="ccl-cpf">CPF</label>
+              <input type="text" id="ccl-cpf" name="cpf" maxlength="14" inputmode="numeric" placeholder="000.000.000-00" required>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="ccl-tel">Telefone</label>
+              <input type="text" id="ccl-tel" name="telefone" maxlength="20" inputmode="tel" placeholder="(11) 90000-0000" required>
+            </div>
+          </div>
+          <fieldset class="grupo-campos">
+            <legend>Endereço</legend>
+            <div class="form-row">
+              <label class="form-label" for="ccl-rua">Rua</label>
+              <input type="text" id="ccl-rua" name="rua" maxlength="200" required>
+            </div>
+            <div class="form-row-2">
+              <div class="form-row">
+                <label class="form-label" for="ccl-numero">Número</label>
+                <input type="text" id="ccl-numero" name="numero" maxlength="20" required>
+              </div>
+              <div class="form-row">
+                <label class="form-label" for="ccl-bairro">Bairro</label>
+                <input type="text" id="ccl-bairro" name="bairro" maxlength="100" required>
+              </div>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="ccl-cidade">Cidade</label>
+              <input type="text" id="ccl-cidade" name="cidade" maxlength="100" placeholder="São Paulo - SP" required>
+            </div>
+          </fieldset>
+        </div>
+        <div class="card-footer">
+          <button type="button" class="btn btn-ghost" id="ccl-cancelar">Limpar</button>
+          <button class="btn btn-primary" id="ccl-salvar">Cadastrar cliente</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
   <!-- ═════════════ CADASTROS · FUNCIONÁRIOS ═════════════ -->
   <section id="cad-funcionarios">
     <div class="section-header">
@@ -745,13 +811,13 @@
     <div class="cadastro-layout">
       <div>
         <div class="filters filters-compactos">
-          <input type="search" id="cf-busca" placeholder="Buscar por nome ou cargo…" aria-label="Buscar funcionário">
+          <input type="search" id="cf-busca" placeholder="Buscar por nome ou CPF…" aria-label="Buscar funcionário">
           <select id="cf-equipe" aria-label="Equipe"><option value="">Todas as equipes</option></select>
           <span class="filtro-total" id="cf-total"></span>
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Funcionário</th><th>Equipe</th><th>Atua em</th><th>Acesso</th><th></th></tr></thead>
+            <thead><tr><th>Funcionário</th><th>Equipe</th><th>Escala</th><th>Acesso</th><th></th></tr></thead>
             <tbody id="cf-tbody"></tbody>
           </table>
         </div>
@@ -763,13 +829,22 @@
           <input type="hidden" name="id">
           <div class="form-row">
             <label class="form-label" for="cf-nome">Nome completo</label>
-            <input type="text" id="cf-nome" name="nome" maxlength="120" required>
+            <input type="text" id="cf-nome" name="nome" maxlength="150" required>
           </div>
           <div class="form-row-2">
             <div class="form-row">
-              <label class="form-label" for="cf-cargo">Cargo</label>
-              <input type="text" id="cf-cargo" name="cargo" maxlength="60" list="cargos" required>
-              <datalist id="cargos"><option value="Vendedor"><option value="Vendedora"><option value="Motorista"><option value="Montador"><option value="Montadora"><option value="Gerente"></datalist>
+              <label class="form-label" for="cf-cpf">CPF</label>
+              <input type="text" id="cf-cpf" name="cpf" maxlength="14" inputmode="numeric" placeholder="000.000.000-00" required>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="cf-cnh">CNH <span class="opcional">opcional</span></label>
+              <input type="text" id="cf-cnh" name="cnh" maxlength="20" inputmode="numeric" placeholder="sem CNH">
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-row">
+              <label class="form-label" for="cf-salario">Salário (R$)</label>
+              <input type="number" id="cf-salario" name="salario" min="0" step="0.01" required>
             </div>
             <div class="form-row">
               <label class="form-label" for="cf-equipe-f">Equipe</label>
@@ -777,10 +852,9 @@
             </div>
           </div>
           <fieldset class="grupo-campos">
-            <legend>Atribuições</legend>
-            <label class="check"><input type="checkbox" name="vendedor"><span>Vendedor</span></label>
-            <label class="check"><input type="checkbox" name="funcoes" value="visita"><span>Realiza visitas</span></label>
-            <label class="check"><input type="checkbox" name="funcoes" value="entrega"><span>Realiza entregas</span></label>
+            <legend>Escala horária</legend>
+            <div class="escala" id="cf-escala"></div>
+            <div class="form-hint">Marque os dias trabalhados e o horário de cada um.</div>
           </fieldset>
           <fieldset class="grupo-campos">
             <legend>Acesso ao sistema</legend>
@@ -811,7 +885,6 @@
       <div>
         <div class="section-eyebrow">Cadastros</div>
         <h1>Veículos</h1>
-        <p>Frota disponível para entregas. Veículos em manutenção não aparecem na agenda.</p>
       </div>
     </div>
 
@@ -820,7 +893,7 @@
     <div class="cadastro-layout">
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Veículo</th><th>Placa</th><th class="right">Capacidade</th><th>Situação</th><th></th></tr></thead>
+          <thead><tr><th>Veículo</th><th>Placa</th><th class="right">Ano</th><th class="right">Passageiros</th><th>Última revisão</th><th>Status</th><th></th></tr></thead>
           <tbody id="cv-tbody"></tbody>
         </table>
       </div>
@@ -830,8 +903,22 @@
         <div class="card-body">
           <input type="hidden" name="id">
           <div class="form-row">
-            <label class="form-label" for="cv-modelo">Modelo</label>
-            <input type="text" id="cv-modelo" name="modelo" maxlength="60" placeholder="Ex.: Fiorino, Sprinter, HR" required>
+            <label class="form-label" for="cv-status">Status</label>
+            <select id="cv-status" name="status" required>
+              <option value="Ativo">Ativo</option>
+              <option value="Inativo">Inativo</option>
+              <option value="Em manutenção">Em manutenção</option>
+            </select>
+          </div>
+          <div class="form-row-2">
+            <div class="form-row">
+              <label class="form-label" for="cv-modelo">Modelo</label>
+              <input type="text" id="cv-modelo" name="modelo" maxlength="60" placeholder="Ex.: Fiorino" required>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="cv-marca">Marca</label>
+              <input type="text" id="cv-marca" name="marca" maxlength="60" placeholder="Ex.: Fiat" required>
+            </div>
           </div>
           <div class="form-row-2">
             <div class="form-row">
@@ -839,15 +926,18 @@
               <input type="text" id="cv-placa" name="placa" maxlength="8" placeholder="ABC1D23" autocapitalize="characters" required>
             </div>
             <div class="form-row">
-              <label class="form-label" for="cv-cap">Capacidade (kg)</label>
-              <input type="number" id="cv-cap" name="capacidade_kg" min="1" step="1" required>
+              <label class="form-label" for="cv-ano">Ano de fabricação</label>
+              <input type="number" id="cv-ano" name="ano_fabricacao" min="1950" max="2100" step="1" required>
             </div>
           </div>
-          <div class="form-row">
-            <span class="form-label">Situação</span>
-            <div class="seg">
-              <label><input type="radio" name="status" value="ativo" checked><span>Ativo</span></label>
-              <label><input type="radio" name="status" value="manutencao"><span>Em manutenção</span></label>
+          <div class="form-row-2">
+            <div class="form-row">
+              <label class="form-label" for="cv-cap">Capacidade de passageiros</label>
+              <input type="number" id="cv-cap" name="capacidade_passageiros" min="1" step="1" required>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="cv-revisao">Última revisão <span class="opcional">opcional</span></label>
+              <input type="date" id="cv-revisao" name="data_ultima_revisao">
             </div>
           </div>
         </div>
